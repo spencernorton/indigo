@@ -65,6 +65,12 @@ class Gates(unittest.TestCase):
             self.assertEqual(bundle["total_commits"], 1)
             self.assertTrue(bundle["ancestor"])
 
+    def test_a_latin1_byte_in_the_upstream_diff_is_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            up, ours, _ = self.repos(tmp, {"cube/swiss/source/patcher.c": b"M\xfcnchen\n"})
+            bundle = swiss_watch.collect(ours, str(up))
+            self.assertIn("+M\ufffdnchen", bundle["diff"])
+
 
 def bundle() -> dict:
     return {"url": "https://github.com/emukidid/swiss-gc.git",

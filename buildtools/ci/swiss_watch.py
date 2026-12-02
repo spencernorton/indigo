@@ -62,8 +62,9 @@ class WatchError(Exception):
 
 
 def git(*args: str, cwd: str = "") -> str:
+    # Upstream's sources carry Latin-1 bytes; a strict UTF-8 read stopped the watch.
     done = subprocess.run(["git", *(["-C", cwd] if cwd else []), *args],
-                          capture_output=True, text=True)
+                          capture_output=True, text=True, errors="replace")
     if done.returncode:
         raise WatchError(f"git {' '.join(args[:2])} failed: {done.stderr.strip()[:300]}")
     return done.stdout
