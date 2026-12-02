@@ -1,3 +1,12 @@
+## 2026-12-01 — Keep the Swiss watch reading Latin-1 upstream diffs
+
+The scheduled Swiss watch failed on 10, 17 and 24 November with a
+`UnicodeDecodeError`: upstream sources carry Latin-1 bytes (0xFC), and its
+`git()` helper decoded output as strict UTF-8. It now replaces undecodable
+bytes, which only affects the diff text sent to the model. A regression test
+commits a Latin-1 byte upstream and checks `collect()` returns the diff.
+Against live upstream the watch now reports the two commits after `915d4fa1`.
+
 ## 2026-11-28 — Prepare the v3.1.0 release notes
 
 The release notes describe the first installation from v3.0.0 and earlier,

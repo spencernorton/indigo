@@ -4,6 +4,14 @@ Versions follow [semantic versioning](https://semver.org/). Each release is a
 `vX.Y.Z` tag on `main`, and a release candidate before it is a `vX.Y.Z-rc.N`
 tag on `beta`. The newest changes are at the top until their release is named.
 
+## Unreleased
+
+### For developers
+
+- The weekly Swiss watch reads upstream diffs that contain Latin-1 bytes.
+  Since 10 November it had stopped on a decoding error before judging any
+  commit, so no candidate email was sent.
+
 ## v3.1.0 — Signed updates and downloadable game content
 
 If you use v3.0.0 or earlier, install the two files from the release ZIP once.
