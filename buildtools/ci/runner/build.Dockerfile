@@ -4,7 +4,7 @@
 # Python with Pillow and NumPy, zlib), and a GitHub Actions runner that takes
 # one job. indigo_ci.py builds it from beta; a job checks it runs on the
 # toolchain its workflow names (buildtools/ci/toolchain.sh).
-FROM ghcr.io/extremscorner/libogc2@sha256:7c91503254afcf0acebc8edb6f81fc8535860c42ae31ca33dd1573464eb12565
+FROM ghcr.io/extremscorner/libogc2@sha256:1709b74b338981696afa9d1b831d5698a1b84ecfd6b5e2d331beb0b4415c0262
 
 ENV DEBIAN_FRONTEND=noninteractive LC_ALL=C.UTF-8 TZ=UTC
 
@@ -30,7 +30,7 @@ RUN curl -fsSL -o /tmp/gh.tgz \
 
 RUN useradd --create-home --uid 1001 --shell /bin/bash runner \
  && mkdir -p /etc/indigo-ci \
- && echo "ghcr.io/extremscorner/libogc2@sha256:7c91503254afcf0acebc8edb6f81fc8535860c42ae31ca33dd1573464eb12565" \
+ && echo "ghcr.io/extremscorner/libogc2@sha256:1709b74b338981696afa9d1b831d5698a1b84ecfd6b5e2d331beb0b4415c0262" \
       > /etc/indigo-ci/toolchain
 
 # Last, so a new runner release rebuilds only this layer, never the toolchain.

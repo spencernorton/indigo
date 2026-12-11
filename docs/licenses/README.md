@@ -7,7 +7,7 @@ with the pinned libogc2 SDK, normalized without trailing whitespace. Both the
 legacy distribution and `buildtools/sd_package.sh` copy this tracked file so
 host and CI package checks work without requiring `$DEVKITPRO` on the host.
 
-Source: https://github.com/extremscorner/libogc2/blob/cb7745aa099e65c0a3295f482f691ad63ba7b730/lwip/COPYING
+Source: https://github.com/extremscorner/libogc2/blob/b9d6dbd1e3ada75c9ef25257e3bbee6d2e1cb349/lwip/COPYING
 
 ## Noto Sans
 

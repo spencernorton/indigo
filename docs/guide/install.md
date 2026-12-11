@@ -528,7 +528,7 @@ container image as CI:
 git clone https://github.com/spencernorton/indigo.git
 cd indigo
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
-  ghcr.io/extremscorner/libogc2@sha256:7c91503254afcf0acebc8edb6f81fc8535860c42ae31ca33dd1573464eb12565 make dev
+  ghcr.io/extremscorner/libogc2@sha256:1709b74b338981696afa9d1b831d5698a1b84ecfd6b5e2d331beb0b4415c0262 make dev
 buildtools/sd_package.sh dev
 ```
 

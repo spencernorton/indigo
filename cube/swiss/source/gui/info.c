@@ -193,14 +193,23 @@ static const char *infoGetControllerSocketString(s32 channel)
 static void infoGetConsoleModel(char *out, size_t capacity)
 {
 	if((SYS_GetConsoleType() & SYS_CONSOLE_MASK) == SYS_CONSOLE_DEVELOPMENT) {
-		if(*DVDDeviceCode == 0x8201) {
+		if(SYS_GetConsoleType() == SYS_CONSOLE_EMULATOR) {
+			infoCopy(out, capacity, "DOLPHIN EMULATOR");
+		}
+		else if(*DVDDeviceCode == 0x8201) {
 			infoCopy(out, capacity, "NPDP-GDEV (GCT-0100)");
 		}
 		else if(*DVDDeviceCode == 0x8200) {
 			infoCopy(out, capacity, "NPDP-GBOX (GCT-0200)");
 		}
 		else {
-			infoCopy(out, capacity, "ARTX ORCA");
+			uint8_t boardConfig = SYS_GetBoardConfig();
+			char bits[9];
+			for(int bit = 0; bit < 8; bit++) {
+				bits[bit] = (boardConfig & (1u << (7 - bit))) ? '1' : '0';
+			}
+			bits[8] = '\0';
+			(void)snprintf(out, capacity, "ARTX ORCA (0B%s)", bits);
 		}
 	}
 	else if(!strncmp(IPLInfo, "(C) ", 4)) {

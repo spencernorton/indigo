@@ -1,5 +1,5 @@
 /* Indigo experimental extension of the pinned libogc2 VIDEO driver.
- * Original source: cb7745aa099e65c0a3295f482f691ad63ba7b730.
+ * Original source: b9d6dbd1e3ada75c9ef25257e3bbee6d2e1cb349.
  * Local change: add the HD60 540-line progressive timing, using this SDK
  * mode encoding and horizontal-field layout. Normal timing entries unchanged.
  */

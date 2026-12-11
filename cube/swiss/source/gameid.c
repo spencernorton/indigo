@@ -21,6 +21,7 @@
 #include <ogc/exi.h>
 #include <ogc/mmce.h>
 #include <ogc/si.h>
+#include <ogc/system.h>
 #include <string.h>
 #include "gameid.h"
 #include "gcm.h"
@@ -52,9 +53,12 @@ static sys_resetinfo resetinfo = {
 	{NULL, NULL}, onreset, ~0
 };
 
-__attribute((constructor))
+[[gnu::constructor]]
 static void gameID_init(void)
 {
+	if (SYS_GetConsoleType() == SYS_CONSOLE_EMULATOR)
+		return;
+
 	s32 chan = SI_CHAN0;
 
 	while (chan < SI_MAX_CHAN)
@@ -65,7 +69,7 @@ static void gameID_init(void)
 	SYS_RegisterResetFunc(&resetinfo);
 }
 
-__attribute((destructor))
+[[gnu::destructor]]
 static void gameID_deinit(void)
 {
 	SYS_UnregisterResetFunc(&resetinfo);

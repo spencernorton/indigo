@@ -6,7 +6,22 @@ tag on `beta`. The newest changes are at the top until their release is named.
 
 ## Unreleased
 
+- Follow upstream Swiss through `2ff1dcc9` and update the GameCube SDK to
+  `libogc2 r2515.b9d6dbd`: validates Ethernet frame sizes and recovers from
+  receive-buffer errors on WIZnet W5500/W6100/W6300 adapters (both inside
+  Indigo's network stack and in Swiss's in-game BBA patches), fixes a full
+  receive-ring edge case in BBA emulation, fixes a `__SYS_ReadROM` / RTC
+  EXI-lock deadlock, honors `W5500_SPEED_MHZ` from the loader, detects
+  Dolphin Emulator, and shows the ArtX Orca board DIP-switch state in
+  System Information.
+
 ### For developers
+
+- Update the pinned `libogc2` toolchain and runner base images to
+  `libogc2 r2515.b9d6dbd` (`devkitppc-newlib-git`), retire the local
+  `indigo_reallocarr.h` shim in favor of `libogc2`'s native `reallocarr()`,
+  and raise the production DOL size tripwire by 32 KiB to 4,554,752 bytes
+  to accommodate the SDK and BBA patch updates.
 
 - The weekly Swiss watch reads upstream diffs that contain Latin-1 bytes.
   Since 10 November it had stopped on a decoding error before judging any

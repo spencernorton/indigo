@@ -1,6 +1,6 @@
 {
   "upstream": "https://github.com/extremscorner/libogc2",
-  "commit": "cb7745aa099e65c0a3295f482f691ad63ba7b730",
+  "commit": "b9d6dbd1e3ada75c9ef25257e3bbee6d2e1cb349",
   "source_sha256": "a3a5379e9410dcb7f1cbe88b892390786ba0a7c799e2148f4a2a07a6a14f33bd",
   "timing_source": "https://github.com/extremscorner/libogc-rice/blob/5f3be28e50ca9ca2d1689a52139fd9ded78b6a5b/libogc/video.c",
   "timing_index": 31,

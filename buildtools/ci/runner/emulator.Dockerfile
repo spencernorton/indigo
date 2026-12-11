@@ -4,7 +4,7 @@
 # software OpenGL, FFmpeg and the Python the harness in buildtools/ui/emulator/
 # uses, the FAT tools that make its SD card, gxtexconv for the demonstration
 # disc's posters, and a GitHub Actions runner that takes one job.
-FROM ghcr.io/extremscorner/libogc2@sha256:7c91503254afcf0acebc8edb6f81fc8535860c42ae31ca33dd1573464eb12565 AS toolchain
+FROM ghcr.io/extremscorner/libogc2@sha256:1709b74b338981696afa9d1b831d5698a1b84ecfd6b5e2d331beb0b4415c0262 AS toolchain
 
 FROM ubuntu:26.04@sha256:d66b366dac61b575bee2aef07e9c26e8070096fbe84a3d4d3eb0da069b5d76db AS dolphin
 

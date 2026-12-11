@@ -94,7 +94,7 @@ TPL_MAGIC = 0x0020AF30
 # offline, so the docker fallback never resolves a mutable tag and never
 # pulls (docker run --pull=never). The digest is recorded in provenance.
 DOCKER_IMAGE = ("ghcr.io/extremscorner/libogc2@sha256:"
-                "7c91503254afcf0acebc8edb6f81fc8535860c42ae31ca33dd1573464eb12565")
+                "1709b74b338981696afa9d1b831d5698a1b84ecfd6b5e2d331beb0b4415c0262")
 
 GAME_ID_RE = re.compile(r"[A-Z0-9]{6}")
 COVER_NAME_RE = re.compile(r"([A-Za-z0-9]{6})\.(?:png|jpe?g)", re.IGNORECASE)

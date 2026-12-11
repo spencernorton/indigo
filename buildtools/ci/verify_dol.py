@@ -26,9 +26,10 @@ import struct
 import sys
 from pathlib import Path
 
-# The signed updater and its SDK Ed25519 verifier fit in the production
-# budget. Diagnostic instrumentation has its own measured allowance.
-MAX_DOL_BYTES = 4 * 1024 * 1024 + 320 * 1024
+# The signed updater, SDK Ed25519 verifier, libogc2 r2515 and Swiss 2ff1dcc9
+# BBA patches fit in the production budget. Diagnostic instrumentation has
+# its own measured allowance.
+MAX_DOL_BYTES = 4 * 1024 * 1024 + 352 * 1024
 MAX_PERFORMANCE_OVERHEAD_BYTES = 4096
 
 
