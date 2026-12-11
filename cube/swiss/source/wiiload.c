@@ -434,7 +434,7 @@ static void *usb_thread_func(void *arg)
 	return NULL;
 }
 
-__attribute((constructor))
+[[gnu::constructor]]
 static void init_wiiload(void)
 {
 	main_thread = LWP_GetSelf();

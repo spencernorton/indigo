@@ -1,3 +1,31 @@
+## 2026-12-10 — Sync Swiss through 2ff1dcc9 and update the SDK to libogc2 r2515
+
+Record `v3.1.0` `main` ancestry on `beta` and bring Indigo's upstream Swiss
+baseline forward from `915d4fa1` through `2ff1dcc9` (five commits) together
+with updating the pinned `libogc2` SDK image from `r2500.cb7745a` to
+`r2515.b9d6dbd` (`1709b74b3389`).
+
+Take the in-game BBA patch frame-size validation and W5500/W6100/W6300 RX
+error recovery (`43dd4123`), the `eth_mac_receive` full-ring early return
+(`2ff1dcc9`), Dolphin Emulator ECID detection (`62d7a996`), ArtX Orca DIP
+switch reporting (`651f83e4`), and the C23 cleanups (`a6d22a02`), along with
+`libogc2 r2515`'s matching lwIP WIZnet RX validation (`33a7af6d`),
+`__SYS_ReadROM` / RTC EXI-lock fix (`da2f9460`), `W5500_SPEED_MHZ` loader
+support (`b9d6dbd1`), and native `reallocarr()` (`3e2d3f55`). Retire
+`cube/swiss/include/indigo_reallocarr.h` and `test_reallocarr.c`, restoring
+`cube/swiss/source/devices/deviceHandler.h` to upstream `2ff1dcc9` while
+retaining Indigo's directory OOM guards. Add `-Wno-deprecated-declarations`
+in `cube/swiss/Makefile`, refresh `fixtures/main.base.c` and
+`test_upstream_console.py`, and advance `cube/swiss/aesnd/UPSTREAM`,
+`video_540_driver.c` provenance, and `docs/licenses/README.md` to
+`b9d6dbd1` (all three upstream sources are byte-identical to `r2500`).
+
+The normal DOL grew by 5,824 bytes over `v3.1.0` (4,521,952 to 4,527,776
+bytes, crossing the 4,521,984-byte tripwire by 5,792 bytes), so
+`verify_dol.py` raises `MAX_DOL_BYTES` by 32 KiB to 4,554,752 bytes while
+diagnostic overhead stays within its 4,096-byte cap. Physical-console
+qualification on `libogc2 r2515` remains pending.
+
 ## 2026-12-01 — Keep the Swiss watch reading Latin-1 upstream diffs
 
 The scheduled Swiss watch failed on 10, 17 and 24 November with a

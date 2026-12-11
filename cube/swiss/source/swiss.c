@@ -3768,7 +3768,7 @@ static void homeRestartSwiss(void)
 	menuaudio_shutdown();
 	DrawShutdown();
 	SYS_ResetSystem(SYS_HOTRESET, 0, !swissSettings.hasFlippyDrive);
-	__builtin_unreachable();
+	unreachable();
 }
 
 #define HOME_CONFIRMATION_BUTTONS (BUTTON_A | BUTTON_B | BUTTON_RIGHT | \
@@ -5724,7 +5724,7 @@ void load_app(ExecutableFile *fileToPatch)
 		ELFtoARAM(buffer, argz, argz_len);
 	}
 	SYS_ResetSystem(SYS_HOTRESET, 0, FALSE);
-	__builtin_unreachable();
+	unreachable();
 
 fail:
 	DrawDispose(progBox);
@@ -5935,7 +5935,7 @@ void boot_dol(file_handle* file, int argc, char *argv[])
 	if(resetOnLoadFailure) {
 		DrawShutdown();
 		SYS_ResetSystem(SYS_HOTRESET, 0, FALSE);
-		__builtin_unreachable();
+		unreachable();
 	}
 	free(argz);
 	free(buffer);
@@ -6770,7 +6770,7 @@ static void load_game_with_context(gameflowLaunchContext_t *context) {
 		menuaudio_shutdown();
 		DrawShutdown();
 		SYS_ResetSystem(SYS_HOTRESET, 0, FALSE);
-		__builtin_unreachable();
+		unreachable();
 	}
 	
 	// setup the video mode before we kill libOGC kernel

@@ -34,7 +34,7 @@ low-memory fallback, so renderer count and public setting count differ.
 ```bash
 # The DOL, in the pinned image CI uses (writes cube/swiss/swiss.dol):
 docker run --rm -u "$(id -u):$(id -g)" -v "$PWD:/work" -w /work \
-  ghcr.io/extremscorner/libogc2@sha256:7c91503254afcf0acebc8edb6f81fc8535860c42ae31ca33dd1573464eb12565 make dev
+  ghcr.io/extremscorner/libogc2@sha256:1709b74b338981696afa9d1b831d5698a1b84ecfd6b5e2d331beb0b4415c0262 make dev
 
 # The performance build, after make dev: frame times and the GPU's counters
 # (vertices, pixels, texels, copy clocks) over the menus, to measure a change
@@ -75,7 +75,7 @@ Every job runs on self-hosted runners, one throwaway container per job:
 Run tests from a git clone with tags: some checks compare today's renderer
 with a tagged release.
 
-The production DOL's size tripwire is 4 MiB + 320 KiB (4,521,984 bytes), including the signed updater. CI verifies a performance
+The production DOL's size tripwire is 4 MiB + 352 KiB (4,554,752 bytes), including the signed updater and libogc2 r2515. CI verifies a performance
 DOL with `verify_dol.py --performance-baseline <normal.dol>`: that normal
 artifact must pass its original size, structure and revision checks, and
 diagnostic instrumentation may add at most 4 KiB. Its provenance records the

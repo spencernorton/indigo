@@ -41,7 +41,7 @@ static sys_resetinfo resetinfo = {
 	{NULL, NULL}, onreset, 1
 };
 
-__attribute((constructor))
+[[gnu::constructor]]
 static void registerResetFunc() {
 	SYS_RegisterResetFunc(&resetinfo);
 }
