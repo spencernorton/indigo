@@ -111,7 +111,15 @@ column it doesn't have, Up or Down lands on its last game.
   as X does on its details. When you leave them you are on the game's
   details, and B takes you back to the Library. Y never starts the game,
   even with **Boot without prompts** on.
-- **B** goes back to Home.
+- Tap **START** for Recent. Hold **START** to open **Find** in this folder.
+  Press **L** or **R** to jump to the previous or next initial in the
+  current list. Titles outside A to Z share one group.
+- In Find, press **Left** or **Right** to choose a player count, then **A**
+  to apply it. A game marked 1–4 appears for each of those counts. Both
+  discs stay in the list. **Players unknown** finds games without a usable
+  player count in `features.txt`. Press **B** to cancel.
+- Press **B** or **X** to clear a player filter and keep your selection.
+  With no filter, **B** goes back to Home.
 - A small **sliders mark** in the corner of a cover means that game has
   [settings of its own](game-details.md#this-games-own-settings).
 - A small **disc mark** in the top-left corner means the game is read from

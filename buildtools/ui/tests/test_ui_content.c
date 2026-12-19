@@ -197,11 +197,34 @@ static void testWanted(void)
 	}
 }
 
+static void testChoices(void)
+{
+	char games[2][7] = {{0}};
+	size_t n = 0;
+	CHECK(UIContent_AddId(games, &n, 2, "GALE01"));
+	CHECK(UIContent_AddId(games, &n, 2, "GALE01") && n == 1);
+	CHECK(UIContent_AddId(games, &n, 2, "bad") && n == 1);
+	CHECK(UIContent_AddId(games, &n, 2, "GC6E01") && n == 2);
+	CHECK(!UIContent_AddId(games, &n, 2, "GZLE01") && n == 2);
+	ui_content_file_t f = {.path = "swiss/ui/discs.pak"};
+	CHECK(UIContent_InChoice(&f, UI_CONTENT_DISCS_ONLY));
+	CHECK(!UIContent_InChoice(&f, UI_CONTENT_SMALL));
+	CHECK(UIContent_InChoice(&f, UI_CONTENT_ALL));
+	strcpy(f.path, "swiss/ui/stills.pak");
+	CHECK(UIContent_InChoice(&f, UI_CONTENT_STILLS_ONLY));
+	CHECK(!UIContent_InChoice(&f, UI_CONTENT_DISCS_ONLY));
+	CHECK(!UIContent_InChoice(&f, UI_CONTENT_SMALL));
+	strcpy(f.path, "swiss/ui/posters.pak");
+	CHECK(UIContent_InChoice(&f, UI_CONTENT_SMALL));
+	CHECK(!UIContent_InChoice(&f, UI_CONTENT_STILLS_ONLY));
+}
+
 int main(void)
 {
 	testList();
 	testRefused();
 	testPaths();
+	testChoices();
 	testWanted();
 	printf("test_ui_content: %lu checks passed\n", checks);
 	return 0;

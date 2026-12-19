@@ -721,6 +721,16 @@ class DiscsGeneration(unittest.TestCase):
     def tearDownClass(cls):
         shutil.rmtree(cls.workdir, ignore_errors=True)
 
+    def test_large_disc_requires_a_large_original(self):
+        src = FX.write_manifest([self.records[1]], kind="discs")
+        out = os.path.join(self.workdir, "large.pak")
+        fields, entries = parse_pack(pp.generate(src, out, art_root=FX.dir, disc_size=224))
+        self.assertEqual(fields["canvas"], (224, 224))
+        self.assertEqual(entries[0]["length"], 25088)
+        src = FX.write_manifest([self.records[0]], kind="discs")
+        with self.assertRaisesRegex(pp.PackError, "224x224"):
+            pp.generate(src, out, art_root=FX.dir, disc_size=224)
+
     def test_header_declares_a_disc(self):
         fields, records = parse_pack(self.pack)
         self.assertEqual(fields["poster_bytes"], 12800)

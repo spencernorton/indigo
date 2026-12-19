@@ -92,6 +92,7 @@ static void DCFlushRange(void *ptr, u32 len) {
 
 #else /* target */
 
+#include <unistd.h>
 #include <malloc.h>
 #include <ogc/cache.h>
 #include <ogc/lwp_watchdog.h>
@@ -132,7 +133,7 @@ typedef struct {
 	u32 readyMs; /* nowMs() stamp of its texture's publication */
 	u32 wanted; /* the window request that last asked for its record */
 	u8 *data; /* fixed arena region */
-	u8 *srData; /* 1:1 RGB565 arena region (540p target build) */
+	u8 srIndex; /* one-based RGB565 slot, zero for compressed only */
 	bool srBuilt;
 	GXTexObj tex;
 } uiAssetSlot_t;
@@ -174,7 +175,8 @@ typedef struct {
 	uiAssetsSync_t sync;
 	u32 (*nowMs)(void);
 	u8 *arena;         /* slotCount * recordBytes, 32-aligned */
-	u8 *srArena;       /* slotCount * srBytes, 32-aligned (native RGB565) */
+	u8 *srArena;       /* at most one carousel window, independently assigned */
+	u32 srReuseAt[UI_ASSETS_WINDOW];
 	bool srAllocFailed;
 	u8 *index;         /* recordCount * PAK_RECORD_SIZE raw big-endian records */
 	u32 recordCount;
@@ -211,6 +213,11 @@ static const uiAssetsShape_t discShape = {
 	UI_DISCS_BYTES, UI_DISCS_SIZE, UI_DISCS_SIZE, UI_DISCS_SIZE, UI_DISCS_SIZE, 1,
 	UI_DISCS_SLOTS,
 	UI_DISCS_SR_BYTES, UI_DISCS_SIZE, UI_DISCS_SIZE, 1
+};
+
+static const uiAssetsShape_t disc224Shape = {
+	224 * 224 / 2, 224, 224, 224, 224, 1,
+	UI_DISCS_SLOTS, 224 * 224 * 2, 224, 224, 1
 };
 
 _Static_assert(UI_STILLS_SLOTS <= UI_ASSETS_SLOTS, "stills slots overflow");
@@ -527,13 +534,37 @@ static uiAssetSlot_t *slotFromHandle(uiAssetsCache_t *c,
 	return slot;
 }
 
+static int enhancedCount(const uiAssetsShape_t *shape) {
+	return shape->slotCount < UI_ASSETS_WINDOW ? shape->slotCount : UI_ASSETS_WINDOW;
+}
+
+/* Both publications and demotions happen under the video lock. The compressed
+ * bytes remain valid for the entire record generation. */
+static void publishCompressed(uiAssetSlot_t *slot, const uiAssetsShape_t *shape) {
+	bool mipmapped = shape->mipLevels > 1;
+	GX_InitTexObj(&slot->tex, slot->data, shape->canvasW, shape->canvasH,
+	              GX_TF_CMPR, GX_CLAMP, GX_CLAMP, mipmapped ? GX_TRUE : GX_FALSE);
+	if (mipmapped)
+		GX_InitTexObjLOD(&slot->tex, GX_LIN_MIP_LIN, GX_LINEAR, 0.0f,
+		                 (float)(shape->mipLevels - 1), 0.0f, GX_FALSE, GX_TRUE, GX_ANISO_1);
+	slot->srBuilt = false;
+}
+
+static void releaseEnhanced(uiAssetsCache_t *c, uiAssetSlot_t *slot) {
+	if (slot->srBuilt) {
+		c->srReuseAt[slot->srIndex - 1] = c->nowMs() + UI_ASSETS_EVICT_QUARANTINE_MS;
+		slot->srBuilt = false;
+	}
+	slot->srIndex = 0;
+}
+
 /* Inside the critical section. Handles die via the EMPTY state; the
  * generation advances when the slot is next ASSIGNED, keeping exactly one
  * increment per ownership. */
-static void evictSlot(const uiAssetsCache_t *c, uiAssetSlot_t *slot) {
+static void evictSlot(uiAssetsCache_t *c, uiAssetSlot_t *slot) {
+	releaseEnhanced(c, slot);
 	slot->state = SLOT_EMPTY;
 	slot->recordPos = -1;
-	slot->srBuilt = false;
 	slot->quarantineUntil = c->nowMs ? c->nowMs() + UI_ASSETS_EVICT_QUARANTINE_MS : 0;
 }
 
@@ -673,6 +704,8 @@ static s32 cacheInit(uiAssetsCache_t *c, const uiAssetsSource_t *source,
 		return UI_ASSETS_ERR_FORMAT;
 	if (source->read(source->ctx, 0, header, PAK_HEADER_SIZE) != PAK_HEADER_SIZE)
 		return UI_ASSETS_ERR_IO;
+	if (c == &discs)
+		shape = be16(header + 0x24) == 224 ? &disc224Shape : &discShape;
 	err = validateHeader(shape, header, source->size, &recordCount,
 	                     &dataOffset, &fileLength);
 	if (err != UI_ASSETS_OK)
@@ -691,6 +724,21 @@ static s32 cacheInit(uiAssetsCache_t *c, const uiAssetsSource_t *source,
 	if (err != UI_ASSETS_OK)
 		goto fail;
 
+	/* A different disc size can only arrive after cancellation. No slots
+	 * are published. Retire both strides after the last GPU samples drain,
+	 * retaining the bound mutex and generations across the device change. */
+	if (c->arenaReady && c->shape != shape) {
+#ifndef UI_ASSETS_HOST_BUILD
+		usleep(UI_ASSETS_EVICT_QUARANTINE_MS * 1000u);
+#endif
+		u8 *old = c->arena, *enhanced = c->srArena;
+		syncLock(c);
+		c->arena = c->srArena = NULL;
+		c->arenaReady = c->srAllocFailed = false;
+		syncUnlock(c);
+		UIA_FREE(old);
+		if (enhanced) UIA_FREE(enhanced);
+	}
 	if (!c->arenaReady) {
 		c->arena = UIA_ALLOC_ALIGNED32(
 			(u32)shape->slotCount * shape->recordBytes);
@@ -709,6 +757,7 @@ static s32 cacheInit(uiAssetsCache_t *c, const uiAssetsSource_t *source,
 	}
 
 	syncLock(c);
+	c->shape = shape;
 	c->src = *source;
 	c->nowMs = nowMs;
 	freshArena = !c->arenaReady;
@@ -716,11 +765,11 @@ static s32 cacheInit(uiAssetsCache_t *c, const uiAssetsSource_t *source,
 		for (i = 0; i < shape->slotCount; i++) {
 			c->slots[i].data =
 				c->arena + (size_t)i * shape->recordBytes;
-			c->slots[i].srData = c->srArena ?
-				c->srArena + (size_t)i * shape->srBytes : NULL;
+			c->slots[i].srIndex = 0;
 			c->slots[i].srBuilt = false;
 		}
 		c->arenaReady = true;
+		for (i = 0; i < enhancedCount(shape); i++) c->srReuseAt[i] = nowMs();
 	}
 	oldIndex = c->index;
 	c->index = newIndex;
@@ -745,6 +794,78 @@ fail:
 	UIA_FREE(newIndex);
 	return err;
 }
+
+#ifdef UI_ASSETS_TARGET_PATH
+/* Keep the nearest distinct records. A Grid request is already nearest first.
+ * Retaining matching owners avoids moving or converting their texels again. */
+static void assignEnhanced(uiAssetsCache_t *c) {
+	bool keep[UI_ASSETS_SLOTS] = {false};
+	bool used[UI_ASSETS_WINDOW] = {false};
+	int count = enhancedCount(c->shape);
+	for (int n = 0; n < count; n++) {
+		int best = -1;
+		for (int i = 0; i < c->shape->slotCount; i++) {
+			uiAssetSlot_t *s = &c->slots[i];
+			if (keep[i] || s->wanted != c->requests ||
+			    s->state == SLOT_EMPTY || s->state == SLOT_FAILED) continue;
+			if (best < 0 || s->distance < c->slots[best].distance) best = i;
+		}
+		if (best < 0) break;
+		keep[best] = true;
+	}
+	for (int i = 0; i < c->shape->slotCount; i++) {
+		uiAssetSlot_t *s = &c->slots[i];
+		if (!keep[i]) {
+			bool demote = s->srBuilt && s->state == SLOT_READY;
+			releaseEnhanced(c, s);
+			if (demote) publishCompressed(s, c->shape);
+		} else if (s->srIndex) {
+			used[s->srIndex - 1] = true;
+		}
+	}
+	for (int i = 0; i < c->shape->slotCount; i++) {
+		uiAssetSlot_t *s = &c->slots[i];
+		if (!keep[i] || s->srIndex) continue;
+		for (int j = 0; j < count; j++) {
+			if (used[j]) continue;
+			used[j] = true;
+			s->srIndex = (u8)(j + 1);
+			break;
+		}
+	}
+}
+
+static bool needsEnhanced(const uiAssetsCache_t *c, const uiAssetSlot_t *s) {
+	return s->srIndex && !s->srBuilt && !c->srAllocFailed && UI540_Active();
+}
+
+/* Single poll owner. Allocate and filter without holding the video lock.
+ * The caller rechecks ownership before publishing the resulting pointer. */
+static u8 *enhance(uiAssetsCache_t *c, const u8 *source, u8 owner) {
+	const uiAssetsShape_t *shape = c->shape;
+	if (!c->srArena) {
+		u8 *pool = UIA_ALLOC_ALIGNED32(enhancedCount(shape) * shape->srBytes);
+		syncLock(c);
+		c->srArena = pool;
+		c->srAllocFailed = !pool;
+		syncUnlock(c);
+		if (!pool) return NULL;
+	}
+	u8 *out = c->srArena + (size_t)(owner - 1) * shape->srBytes;
+	buildSuperResTexture(shape, source, out);
+	return out;
+}
+
+static void publishEnhanced(uiAssetSlot_t *s, const uiAssetsShape_t *shape, u8 *data) {
+	bool mip = shape->srMipLevels > 1;
+	GX_InitTexObj(&s->tex, data, shape->srW, shape->srH, GX_TF_RGB565,
+	              GX_CLAMP, GX_CLAMP, mip ? GX_TRUE : GX_FALSE);
+	GX_InitTexObjLOD(&s->tex, mip ? GX_LIN_MIP_LIN : GX_LINEAR, GX_LINEAR,
+	                 0.0f, (float)(shape->srMipLevels - 1), mip ? -0.65f : 0.0f,
+	                 GX_TRUE, GX_TRUE, mip ? GX_ANISO_4 : GX_ANISO_2);
+	s->srBuilt = true;
+}
+#endif
 
 static void cacheRequestWindow(uiAssetsCache_t *c, const char (*ids)[8],
                                int count, int selected) {
@@ -860,6 +981,9 @@ static void cacheRequestWindow(uiAssetsCache_t *c, const char (*ids)[8],
 		freeSlot->state = SLOT_PENDING;
 		want[best].recordPos = -1;
 	}
+#ifdef UI_ASSETS_TARGET_PATH
+	assignEnhanced(c);
+#endif
 	syncUnlock(c);
 }
 
@@ -898,61 +1022,28 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 		}
 		if (!slot) {
 #ifdef UI_ASSETS_TARGET_PATH
-			bool wantSr = UI540_Active() && shape->srBytes > 0 && !c->srAllocFailed;
-			uiAssetSlot_t *srSlot = NULL;
-			if (wantSr) {
-				for (i = 0; i < shape->slotCount; i++) {
-					uiAssetSlot_t *cand = &c->slots[i];
-					if (cand->state == SLOT_READY && !cand->srBuilt &&
-					    (!srSlot || cand->distance < srSlot->distance))
-						srSlot = cand;
+			uiAssetSlot_t *best = NULL;
+			for (i = 0; i < shape->slotCount; i++) {
+				uiAssetSlot_t *s = &c->slots[i];
+				if (s->state != SLOT_READY || !needsEnhanced(c, s)) continue;
+				if ((s32)(now - c->srReuseAt[s->srIndex - 1]) < 0) {
+					pending = true;
+					continue;
 				}
+				if (!best || s->distance < best->distance) best = s;
 			}
-			if (srSlot) {
-				u32 srGen = srSlot->generation;
-				s16 srRec = srSlot->recordPos;
-				int srIdx = (int)(srSlot - c->slots);
-				bool needAlloc = (c->srArena == NULL);
+			if (best) {
+				u32 gen = best->generation;
+				u8 owner = best->srIndex;
+				const u8 *source = best->data;
 				syncUnlock(c);
-				if (needAlloc) {
-					u8 *allocatedSr = UIA_ALLOC_ALIGNED32((u32)shape->slotCount * shape->srBytes);
-					syncLock(c);
-					if (!allocatedSr) {
-						c->srAllocFailed = true;
-						syncUnlock(c);
-						return pending;
-					}
-					c->srArena = allocatedSr;
-					for (i = 0; i < shape->slotCount; i++) {
-						c->slots[i].srData = c->srArena + (size_t)i * shape->srBytes;
-						c->slots[i].srBuilt = false;
-					}
-					syncUnlock(c);
-				}
-				buildSuperResTexture(shape, c->slots[srIdx].data, c->slots[srIdx].srData);
+				u8 *data = enhance(c, source, owner);
 				syncLock(c);
-				srSlot = &c->slots[srIdx];
-				if (c->packOpen && srSlot->state == SLOT_READY &&
-				    srSlot->generation == srGen && srSlot->recordPos == srRec &&
-				    srSlot->srData) {
-					bool srMip = shape->srMipLevels > 1;
-					GX_InitTexObj(&srSlot->tex, srSlot->srData, shape->srW,
-					              shape->srH, GX_TF_RGB565, GX_CLAMP,
-					              GX_CLAMP, srMip ? GX_TRUE : GX_FALSE);
-					GX_InitTexObjLOD(&srSlot->tex,
-					                 srMip ? GX_LIN_MIP_LIN : GX_LINEAR, GX_LINEAR,
-					                 0.0f, (float)(shape->srMipLevels - 1),
-					                 srMip ? -0.65f : 0.0f, GX_TRUE, GX_TRUE,
-					                 srMip ? GX_ANISO_4 : GX_ANISO_2);
-					srSlot->srBuilt = true;
-				}
-				for (i = 0; i < shape->slotCount && !pending; i++) {
-					if (c->slots[i].state == SLOT_PENDING ||
-					    (c->slots[i].state == SLOT_READY && !c->slots[i].srBuilt))
-						pending = true;
-				}
-				syncUnlock(c);
-				return pending;
+				if (data && c->packOpen && best->state == SLOT_READY &&
+				    best->generation == gen && best->srIndex == owner)
+					publishEnhanced(best, shape, data);
+				for (i = 0; i < shape->slotCount && !pending; i++)
+					pending = c->slots[i].state == SLOT_READY && needsEnhanced(c, &c->slots[i]);
 			}
 #endif
 			syncUnlock(c);
@@ -969,6 +1060,16 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 		};
 	}
 	job = c->loading;
+#ifdef UI_ASSETS_TARGET_PATH
+	/* A scroll can reassign the enhancement while I/O or allocation is
+	 * unlocked. Snapshot the destination here for the single poll owner. */
+	u8 *enhanced = NULL;
+	u8 owner = 0;
+	uiAssetSlot_t *candidate = &c->slots[job.slotIdx];
+	if (needsEnhanced(c, candidate) &&
+	    (s32)(c->nowMs() - c->srReuseAt[candidate->srIndex - 1]) >= 0)
+		owner = candidate->srIndex;
+#endif
 	take = shape->recordBytes - job.readBytes;
 	if (take > maxBytes) take = maxBytes;
 	syncUnlock(c);
@@ -984,29 +1085,10 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 		crc = crc32(job.crc, job.data + job.readBytes, take);
 		if (finished) loadOk = crc == job.expectedCrc;
 	}
-#ifdef UI_ASSETS_TARGET_PATH
-	bool use540pSr = UI540_Active() && shape->srBytes > 0 && !c->srAllocFailed;
-	if (use540pSr && !c->srArena) {
-		u8 *allocatedSr = UIA_ALLOC_ALIGNED32((u32)shape->slotCount * shape->srBytes);
-		syncLock(c);
-		if (allocatedSr) {
-			c->srArena = allocatedSr;
-			for (int i = 0; i < shape->slotCount; i++) {
-				c->slots[i].srData = c->srArena + (size_t)i * shape->srBytes;
-				c->slots[i].srBuilt = false;
-			}
-		} else {
-			c->srAllocFailed = true;
-			use540pSr = false;
-		}
-		syncUnlock(c);
-	}
-#endif
 	if (loadOk && finished) {
 		DCFlushRange(job.data, shape->recordBytes);
 #ifdef UI_ASSETS_TARGET_PATH
-		if (use540pSr && c->slots[job.slotIdx].srData)
-			buildSuperResTexture(shape, job.data, c->slots[job.slotIdx].srData);
+		if (owner) enhanced = enhance(c, job.data, owner);
 #endif
 	}
 
@@ -1016,30 +1098,11 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 	    slot->generation == job.generation && slot->recordPos == job.recordPos) {
 		if (loadOk && finished) {
 #ifdef UI_ASSETS_TARGET_PATH
-			if (use540pSr && slot->srData) {
-				bool srMip = shape->srMipLevels > 1;
-				GX_InitTexObj(&slot->tex, slot->srData, shape->srW,
-				              shape->srH, GX_TF_RGB565, GX_CLAMP,
-				              GX_CLAMP, srMip ? GX_TRUE : GX_FALSE);
-				GX_InitTexObjLOD(&slot->tex,
-				                 srMip ? GX_LIN_MIP_LIN : GX_LINEAR, GX_LINEAR,
-				                 0.0f, (float)(shape->srMipLevels - 1),
-				                 srMip ? -0.65f : 0.0f, GX_TRUE, GX_TRUE,
-				                 srMip ? GX_ANISO_4 : GX_ANISO_2);
-				slot->srBuilt = true;
-			} else
+			if (enhanced && owner == slot->srIndex)
+				publishEnhanced(slot, shape, enhanced);
+			else
 #endif
-			{
-				bool mipmapped = shape->mipLevels > 1;
-				GX_InitTexObj(&slot->tex, slot->data, shape->canvasW,
-				              shape->canvasH, GX_TF_CMPR, GX_CLAMP,
-				              GX_CLAMP, mipmapped ? GX_TRUE : GX_FALSE);
-				if (mipmapped)
-					GX_InitTexObjLOD(&slot->tex, GX_LIN_MIP_LIN, GX_LINEAR,
-					                 0.0f, (float)(shape->mipLevels - 1),
-					                 0.0f, GX_FALSE, GX_TRUE, GX_ANISO_1);
-				slot->srBuilt = false;
-			}
+				publishCompressed(slot, shape);
 			slot->readyMs = c->nowMs();
 			slot->state = SLOT_READY;
 			c->loading.active = false;
@@ -1059,6 +1122,9 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 	pending = c->loading.active;
 	for (i = 0; i < shape->slotCount && !pending; i++) {
 		if (c->slots[i].state == SLOT_PENDING) pending = true;
+#ifdef UI_ASSETS_TARGET_PATH
+		if (c->slots[i].state == SLOT_READY && needsEnhanced(c, &c->slots[i])) pending = true;
+#endif
 	}
 	syncUnlock(c);
 	return pending;
@@ -1179,7 +1245,7 @@ static s32 cacheDispose(uiAssetsCache_t *c) {
 		c->slots[i].recordPos = -1;
 		c->slots[i].quarantineUntil = 0;
 		c->slots[i].data = NULL;
-		c->slots[i].srData = NULL;
+		c->slots[i].srIndex = 0;
 		memset(&c->slots[i].tex, 0, sizeof(c->slots[i].tex));
 	}
 	memset(&c->src, 0, sizeof(c->src));
@@ -1201,7 +1267,7 @@ static u32 cacheFootprint(const uiAssetsCache_t *c) {
 	if (c->arenaReady)
 		total += (u32)c->shape->slotCount * c->shape->recordBytes;
 	if (c->srArena)
-		total += (u32)c->shape->slotCount * c->shape->srBytes;
+		total += (u32)enhancedCount(c->shape) * c->shape->srBytes;
 	if (c->index)
 		total += c->recordCount * PAK_RECORD_SIZE;
 	return total;
@@ -1269,14 +1335,11 @@ static bool cachePending(uiAssetsCache_t *c)
 
 	syncLock(c);
 	if(c->packOpen && c->arenaReady) {
-#ifdef UI_ASSETS_TARGET_PATH
-		bool wantSr = UI540_Active() && c->shape->srBytes > 0 && !c->srAllocFailed;
-#endif
 		pending = c->loading.active;
 		for(int i = 0; i < c->shape->slotCount && !pending; i++) {
 			pending = c->slots[i].state == SLOT_PENDING;
 #ifdef UI_ASSETS_TARGET_PATH
-			if(!pending && wantSr && c->slots[i].state == SLOT_READY && !c->slots[i].srBuilt)
+			if(!pending && c->slots[i].state == SLOT_READY && needsEnhanced(c, &c->slots[i]))
 				pending = true;
 #endif
 		}
@@ -1422,7 +1485,7 @@ void UIDiscs_RequestWindow(const char (*ids)[8], int count, int selected) {
 
 bool UIDiscs_Poll(void) {
 	UIArtworkReader_Stop();
-	return cachePoll(&discs, UI_DISCS_BYTES);
+	return cachePoll(&discs, discs.shape->recordBytes);
 }
 
 bool UIDiscs_PollStep(void) {

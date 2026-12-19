@@ -6,7 +6,7 @@ at the width of the screen, one at a time.
 
 Indigo comes with no manuals. With a network adapter, **Settings › Network ›
 Install game content** downloads the ready-made English manuals for the games
-you browsed last: see
+in your Library folders. See
 [Installing game content](guide/settings.md#installing-game-content-over-the-network).
 Or convert your own copy on a computer with
 `buildtools/ui/manual_pack.py`, once per game, and copy the file it makes to
@@ -65,13 +65,14 @@ A 50-page manual takes about ten seconds and makes a file of about 23 MB.
 | Up, Down (D-pad or stick) | Scroll the page |
 | Left, Right | The page before or after, from its top |
 | L, R | The first page, the last page |
-| Y | The whole page, small, to see where you are; Y again for full width |
+| X | In 540p60, enlarge the page to 640 columns. Press X again to reset. |
+| Y | Show the whole page. Press Y again to return to your reading size. |
 | B | Back to Game Details |
 
 The page after the one you are reading is read ahead, so turning to it shows
 it at once. Two pages are held in memory at most, under 1 MB, and closing the
 manual gives all of it back. With Menu Widescreen on, a page keeps its shape
-at the stage's width.
+at either reading size. The larger view shows fewer rows at once.
 
 A damaged or wrong file keeps the Manual row, which says **Can't be read**,
 and A on it says so instead of opening it. A page whose data is damaged says

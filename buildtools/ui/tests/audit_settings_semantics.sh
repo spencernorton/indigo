@@ -339,6 +339,11 @@ normalized = re.sub(
     r"\t+updateInstallContent\(\);\n"
     r"\t+break;\n",
     "", normalized, count=1)
+normalized = re.sub(
+    r"(?ms)^\t+case SET_W5500_SPEED:\n"
+    r"\t+swissSettings.w5500Speed = \(swissSettings.w5500Speed \+ direction \+ 3\) % 3;\n"
+    r"\t+break;\n",
+    "", normalized, count=1)
 # Swiss and Apps Video Mode add 540p60 at index 9.
 normalized = normalized.replace(
     "swissSettings.uiVMode = (swissSettings.uiVMode + 10) % 10;",
@@ -415,7 +420,9 @@ PY
 }
 
 normalize_show_actions "$FILE" "$TMP/head_show_actions"
-SHOW_ACTIONS_SHA256="93e0a9e09b81f154f56b4630bab1306e4b05ddecf656b89825c3332ac3d15e57"
+# Saving a new Spotlight or Jewel Case layout can offer its missing pack
+# only on a successful save with an adapter. Discard and failure are unchanged.
+SHOW_ACTIONS_SHA256="a02566c7d57f6610380f8250eae1c2b4446a8872d4e1195ddc348bbe20d73ef8"
 actual_show_actions=$(shasum -a 256 < "$TMP/head_show_actions" | cut -d' ' -f1)
 if [ "$actual_show_actions" = "$SHOW_ACTIONS_SHA256" ]; then
 	echo "  show actions       B/A/L/R/value semantics match the pinned hash"

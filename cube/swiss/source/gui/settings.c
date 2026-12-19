@@ -26,6 +26,7 @@
 #include "time_sync.h"
 #include "ui_time_sync.h"
 #include "update.h"
+#include "content_install.h"
 #include "input.h"
 #include "ui_color.h"
 #include "ui_lang.h"
@@ -218,7 +219,8 @@ static char *tooltips_network[PAGE_NETWORK_MAX+1] = {
 	[SET_UPDATE_STARTUP] = "Startup Updates:\n\nCheck once when Home opens. A newer signed release\ninstalls into a recovery slot and restarts Indigo.",
 	[SET_UPDATE_CHECK] = "Check for updates:\n\nFind a signed release and choose whether to install it.",
 	[SET_UPDATE_SMB] = "Update from SMB share:\n\nRead a signed release from indigo-updates on your\nconfigured SMB share.",
-	[SET_CONTENT_INSTALL] = "Install game content:\n\nDownload posters, cheats and the manuals for the games\nyou browsed last onto that card. Indigo signs the list\nand checks every file; files you have are skipped.",
+	[SET_W5500_SPEED] = "WIZnet W5500 Speed:\n\nAuto keeps the loader setting. Try 13.5 MHz if 27 MHz stalls.\nSave and restart to apply. SD and IDE speeds stay unchanged.",
+	[SET_CONTENT_INSTALL] = "Install game content:\n\nChoose Small or All layouts. Manuals match games in\nyour Library folders. Indigo signs the list\nand checks every file; files you have are skipped.",
 };
 
 static char *tooltips_game_global[PAGE_GAME_GLOBAL_MAX+1] = {
@@ -718,8 +720,9 @@ static const settingsRowRef_t networkRows[] = {
 	{PAGE_NETWORK, SET_UPDATE_CHECK},
 	{PAGE_NETWORK, SET_UPDATE_SMB},
 	{PAGE_NETWORK, SET_CONTENT_INSTALL},
+	{PAGE_NETWORK, SET_W5500_SPEED},
 };
-#define SETTINGS_NETWORK_TAIL_ROWS 6
+#define SETTINGS_NETWORK_TAIL_ROWS 7
 
 /* Whether a network adapter is there, read once as Settings opens. */
 static bool settingsNetAdapter;
@@ -1238,6 +1241,7 @@ static void settingsDescribeRow(int page, int option, ConfigEntry *gameConfig,
 			case SET_UPDATE_STARTUP: rowYesNo(row, "Startup Updates:", !swissSettings.skipStartupUpdates, true); break;
 			case SET_UPDATE_CHECK: rowAction(row, "Check for updates", netEnable); break;
 			case SET_UPDATE_SMB: rowAction(row, "Update from SMB share", netEnable); break;
+			case SET_W5500_SPEED: rowCycle(row, "WIZnet W5500 Speed:", swissSettings.w5500Speed == 1 ? "13.5 MHz" : swissSettings.w5500Speed == 2 ? "27 MHz" : "Auto", true); break;
 			case SET_CONTENT_INSTALL: rowAction(row, "Install game content", netEnable); break;
 		}
 	}
@@ -2039,6 +2043,9 @@ void settings_toggle(int page, int option, int direction, ConfigEntry *gameConfi
 			case SET_UPDATE_SMB:
 				if(direction == 0)
 					updateRun(UPDATE_SOURCE_SMB);
+			break;
+			case SET_W5500_SPEED:
+				swissSettings.w5500Speed = (swissSettings.w5500Speed + direction + 3) % 3;
 			break;
 			case SET_CONTENT_INSTALL:
 				if(direction == 0)
@@ -3216,6 +3223,8 @@ int show_settings_view(int view, int option, ConfigEntry *config) {
 					msgBox = DrawRepublish(msgBox, DrawMessageBox(D_INFO, "Successfully saved configuration!"));
 					sleep(1);
 					DrawDispose(msgBox);
+					if(settingsNetAdapter && swissSettings.libraryLayout != tempSettings.libraryLayout)
+						updateOfferLayout(swissSettings.libraryLayout);
 				}
 				else {
 					// Not saved on the chosen device: go back to the one

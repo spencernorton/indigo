@@ -17,6 +17,7 @@
 #include "ui_lang.h"
 #include "ui_540p.h"
 #include "ui_stage.h"
+#include "ui_scene.h"
 #include "ui_font_cyrillic.inc"
 
 static u8 fontData[SYS_FONTSIZE_ANSI] ATTRIBUTE_ALIGN (32);
@@ -329,7 +330,15 @@ static void drawStringWeighted(int x, int y, const char *string, float scale,
 		guMtxScaleApply(GXmodelView2D, GXmodelView2D, scale, scale, 1);
 		/* Apply weight after glyph scaling so the coverage pass remains exactly
 		 * one native output pixel even for small 480p/480i text. */
-		guMtxTransApply(GXmodelView2D, GXmodelView2D, x + screenOffset, y, 0);
+#if UI_EXPERIMENTAL_540P
+		if(UI540_Recording()) {
+			guMtxTransApply(GXmodelView2D, GXmodelView2D, x, y, 0);
+			UIStage_Text540(&GXmodelView2D[0][3], &GXmodelView2D[1][3],
+				!UIScene_Frame()->transitioning && (fontColor.a == 255 || fontColor.a == 180),
+				screenOffset != 0);
+		} else
+#endif
+			guMtxTransApply(GXmodelView2D, GXmodelView2D, x + screenOffset, y, 0);
 		GX_LoadPosMtxImm(GXmodelView2D,GX_PNMTX0);
 		/* A run shares one sheet and one weight pass. Keep the glyph data on
 		 * the stack: no allocation in a frame, and no 16-bit GX count can

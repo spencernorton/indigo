@@ -7,7 +7,7 @@ The Library's pictures and descriptions come from optional files in
 | --- | --- |
 | `posters.pak` | Box art: a 192×256 front cover per game. |
 | `stills.pak` | Gameplay stills: a 320×240 screenshot per game. |
-| `discs.pak` | Disc art: a 160×160 picture of each game's disc, for the Jewel Case layout. |
+| `discs.pak` | Disc art: a 160×160 or 224×224 picture of each game's disc, for the Jewel Case layout. |
 | `descriptions.txt` | A few sentences about each game, for Spotlight. See [below](#game-descriptions). |
 | `features.txt` | Badges for each game, for Game Details. See [below](#feature-badges). |
 
@@ -29,7 +29,9 @@ screenshots are cropped to 4:3 and must be at least 320×240. Disc pictures
 are cropped square and must be at least 160×160: the disc filling the
 picture edge to edge, as GameTDB's disc art is. What is clear around the disc
 and in its hole is laid on grey; the jewel case's hub and rim cover both.
-Nothing is scaled up.
+Nothing is scaled up. For a higher-detail disc pack, add
+`--disc-size 224` to the last command and supply originals at least 224×224.
+Use one size per pack. The default remains 160×160.
 
 For more control, pass `--manifest manifest.json` instead of a folder:
 
@@ -88,9 +90,9 @@ of the file.
 
 | | `posters.pak` | `stills.pak` | `discs.pak` |
 | --- | --- | --- | --- |
-| Record size | 43,648 | 38,400 | 12,800 |
-| Canvas | 256×256 | 320×240 | 160×160 |
-| Content | 192×256 | 320×240 | 160×160 |
+| Record size | 43,648 | 38,400 | 12,800 or 25,088 |
+| Canvas | 256×256 | 320×240 | 160×160 or 224×224 |
+| Content | 192×256 | 320×240 | 160×160 or 224×224 |
 | Levels | 5 (256 down to 16) | 1 | 1 |
 
 A mipmapped GX texture must be a power of two on each side, so a cover sits
@@ -127,7 +129,9 @@ At most one universal record may share those four characters.
 A texture whose CRC doesn't match is not shown: that game looks as if the
 pack had no picture for it, and the rest of the pack still works. The file is read in pieces as the
 Library needs them, never all at once: 25 posters, 3 stills and 3 discs at
-most are held in memory. Stills open only on first Spotlight use, and discs
+most are held in memory. In 540p60 up to nine nearby posters also have
+an RGB565 copy (174,592 bytes each). The compressed originals work on
+their own if there is too little memory. Stills open only on first Spotlight use, and discs
 on first Jewel Case use. Thread-safe devices use one background reader with
 a 16 KiB read limit and a 16 KiB worker stack. It runs at menu priority below
 video, sleeping for 1 ms after each bounded step so other work can run.

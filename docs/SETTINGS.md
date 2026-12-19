@@ -199,6 +199,7 @@ These editors work offline without a configuration device. In **Auto**, A opens
 
 | Key | Values | Default | On screen |
 | --- | --- | --- | --- |
+| `WIZnet W5500 Speed` | `Auto`, `16MHz`, `32MHz` | `Auto` | WIZnet W5500 Speed. Auto keeps the loader setting. The hardware clocks are 13.5 and 27 MHz. Restart to apply. |
 | `InitNetwork` | `Yes`, `No` | `No` | Init network at startup |
 | `BBAUseDHCP` | `Yes`, `No` | `Yes` | IPv4 uses DHCP |
 | `BBALocalIP` | An IPv4 address. | empty | IPv4 Address |

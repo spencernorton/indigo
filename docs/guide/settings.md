@@ -282,6 +282,7 @@ Enable **Init network at startup** under Network to sync on launch.
 
 | Setting | What it does |
 | --- | --- |
+| WIZnet W5500 Speed | Auto keeps the loader setting. To compare 13.5 and 27 MHz, save and restart between runs. SD and IDE speeds are independent. |
 | Init network at startup | Starts the Broadband Adapter when Indigo starts. |
 | IPv4 uses DHCP, IPv4 Address, Netmask, Gateway | Your router assigns the address, or you set it here. |
 | FSP Host IP, Port, Password, Path MTU | A computer serving your games over FSP. |
@@ -331,12 +332,21 @@ share. Every source uses the public key built into Indigo.
 
 #### Installing game content over the network
 
-**Install game content** puts on the card, in one go, what you would
-otherwise download and copy from a computer: the [poster pack](posters.md)
-(box art, gameplay stills, disc art and descriptions), the
-[cheat files](cheats.md) for every game, and the [manuals](../MANUALS.md) for
-the games in the folder you browsed last. Open your games in the Library
-first, then choose **Settings › Network › Install game content** and press A.
+Browse a writable card, then choose **Settings › Network › Install game
+content**. Press **A** for **Small**, **X** for **All**, or **B** to cancel.
+
+- **Small** includes [covers, descriptions and badges](posters.md),
+  [cheats](cheats.md) and [manuals](../MANUALS.md) for matching games.
+- **All** also includes Spotlight stills and Jewel Case disc art. If a pack
+  is missing when you change to that layout and save, Indigo offers to
+  check the size of that pack alone. Press B to skip it.
+
+Indigo looks for manuals under the Library path on the card you are
+browsing, including subfolders. It counts each game ID once and checks
+both four- and six-character manual names. Press B to cancel the search.
+**Partial scan** means some folders or games could not be read or the
+search reached a limit of eight levels, 128 folders, 8,192 entries or
+2,048 distinct games. Manuals for games it found are still offered.
 
 Indigo reads the content list from the update feed (your Update Server
 mirror, if you set one), checks the release signature on it and the SHA-256
@@ -348,8 +358,9 @@ SD. Each file arrives beside its place as `<name>.part` and replaces the old
 one only once it is whole and checked, so B or a lost connection keeps the
 files you had. Press A again to carry on where it stopped.
 
-The poster pack is about 150 MB and the cheats about 6 MB; a manual is about
-13 MB. When replacing an existing file, Indigo keeps its old copy beside it
+Before manuals, Small takes about 77 MB and All about 156 MB on an
+empty card. A manual is about 13 MB. The completion screen shows the
+transfer rate for verified files. When replacing an existing file, Indigo keeps its old copy beside it
 until the verified replacement is in place. After an interruption, open
 **Install game content** again to recover and finish. If Indigo reports
 protected or conflicting files, keep both copies and check the card on a

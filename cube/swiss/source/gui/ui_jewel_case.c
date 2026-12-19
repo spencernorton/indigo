@@ -740,6 +740,7 @@ typedef struct {
 	int positionCount, normalCount;
 	int count, cap;
 	u16 *prims;	/* [GX primitive, count, indices...]... */
+	int hubBegin, hubEnd; /* closed rings inside the tray */
 	int primLen, primCap;
 	u32 dlCap;
 	bool failed;	/* out of memory while it was built */
@@ -964,12 +965,16 @@ static bool rodPack(rodmesh_t *m)
 
 /* Record the strips in the display list: on the thread that owns GX, the
  * first time the case is drawn. */
-static void rodEmit(const rodmesh_t *m)
+static void rodEmit(const rodmesh_t *m, bool moving)
 {
 	for(int i = 0; i < m->primLen; i += m->prims[i + 1] + 2) {
 		int n = m->prims[i + 1];
-		GX_Begin(m->prims[i], VTXFMT_ROD, n);
+		/* During a swap, sample alternate pairs around the thin, closed
+		 * hub profiles. Keep the closing pair, the frame and all glints. */
+		bool thin = moving && i >= m->hubBegin && i < m->hubEnd && n == 18;
+		GX_Begin(m->prims[i], VTXFMT_ROD, thin ? 10 : n);
 		for(int j = 0; j < n; j++) {
+			if(thin && (j & 2)) continue;
 			GX_Position1x16(m->positionMap[m->prims[i + 2 + j]]);
 			GX_Normal1x16(m->normalMap[m->prims[i + 2 + j]]);
 		}
@@ -982,7 +987,7 @@ static bool rodRecord(rodmesh_t *m)
 	DCInvalidateRange(m->dl, m->dlCap);
 	rodSetupVtx();
 	GX_BeginDispList(m->dl, m->dlCap);
-	rodEmit(m);
+	rodEmit(m, false);
 	m->dlSize = GX_EndDispList();
 #if !UI_EXPERIMENTAL_540P
 	free(m->prims);
@@ -1090,6 +1095,7 @@ static void buildTrayRods(rodmesh_t *m)
 	rodAdd(m, &p, (profile_t) {0.65f, 0.55f, 0.5f, 3.0f, 3, false}, true);
 
 	/* The hub the disc clips onto. */
+	m->hubBegin = m->primLen;
 	circlePts(0, 0, 18.8f, 0.7f, &p);
 	rodAdd(m, &p, (profile_t) {0.8f, 0.75f, 0.7f, -0.5f, 4, false}, true);
 	circlePts(0, 0, 16.5f, 0.7f, &p);
@@ -1107,6 +1113,7 @@ static void buildTrayRods(rodmesh_t *m)
 	circlePts(0, 0, 7.75f, 0.5f, &p);
 	rodAdd(m, &p, (profile_t) {0.25f, 0.6f, 0.24f, -1.8f, 3, false}, true);
 
+	m->hubEnd = m->primLen;
 	/* The hinge knuckles. */
 	profile_t knuckle = {2.1f, 2.1f, 2.08f, HINGE_Z, 6, true};
 	segment(HINGE_X, 44.0f, HINGE_X, 63.0f, &p);
@@ -1712,7 +1719,7 @@ static void drawDisc(shown_t *c)
 
 /* The plastic -------------------------------------------------------------- */
 
-static void drawRods(rodmesh_t *m, Mtx mv, float scale, float fade)
+static void drawRods(rodmesh_t *m, Mtx mv, float scale, float fade, bool moving)
 {
 	rodSetupVtx();
 	GX_SetArray(GX_VA_POS, m->pos, 12);
@@ -1750,7 +1757,7 @@ static void drawRods(rodmesh_t *m, Mtx mv, float scale, float fade)
 	GX_SetTevAlphaOp(GX_TEVSTAGE0, GX_TEV_ADD, GX_TB_ZERO, GX_CS_SCALE_1, GX_TRUE, GX_TEVPREV);
 	GX_SetBlendMode(GX_BM_BLEND, GX_BL_ONE, GX_BL_SRCALPHA, GX_LO_CLEAR);
 	GX_SetZMode(GX_ENABLE, GX_LEQUAL, GX_TRUE);
-	if(UI540_Recording()) rodEmit(m);
+	if(UI540_Recording()) rodEmit(m, moving);
 	else GX_CallDispList(m->dl, m->dlSize);
 }
 
@@ -2244,12 +2251,12 @@ void UIJewelCase_Draw(const uiJewelCaseShot_t *shots, int count, int direction,
 	for(int i = 0; i < np; i++) {
 		shown_t *c = &cases[parts[i].caseIdx];
 		if(parts[i].lid) {
-			drawRods(&lidRods, c->mv, c->scale, c->pose.fade);
+			drawRods(&lidRods, c->mv, c->scale, c->pose.fade, fabsf(c->shot->slot) > 0.02f);
 			drawSheets(&lidSheet, 1, c->mv, c->scale, c->pose.fade);
 			drawSheen(c->mv, 5.0f, c->pose.fade);
 		}
 		else {
-			drawRods(&trayRods, c->mv, c->scale, c->pose.fade);
+			drawRods(&trayRods, c->mv, c->scale, c->pose.fade, fabsf(c->shot->slot) > 0.02f);
 			drawSheets(traySheets, traySheetCount, c->mv, c->scale, c->pose.fade);
 		}
 	}

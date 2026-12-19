@@ -222,6 +222,7 @@ typedef struct {
 	int autoCheats;
 	int igrType;
 	int initNetworkAtStart;
+	int w5500Speed; /* 0 loader default, 1 EXI 16, 2 EXI 32 */
 	int aveCompat;
 	int rt4kProfile;
 	u8 configDeviceId;	// see deviceHandler.h

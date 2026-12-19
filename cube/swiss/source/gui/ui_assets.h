@@ -117,7 +117,8 @@ typedef struct {
 
 #include <stdbool.h>
 
-/* The carousels' window: the selected card and four either side. */
+/* The carousels' window and the 540p RGB565 pool each hold the
+ * selected card and up to eight nearby covers. */
 #define UI_ASSETS_WINDOW 9
 /* Poster slots, enough for the Grid layout's window of five rows of five.
  * Under a carousel's nine the rest keep the posters it scrolled past, so
@@ -323,8 +324,8 @@ u32 UIStills_MemoryFootprint(void);
 /*
  * Disc art for the Jewel Case layout: a third cache with the same contract,
  * fed by /swiss/ui/discs.pak. Its header declares a disc's shape: one
- * 160x160 GX_TF_CMPR texture per game, no mip chain (the jewel case draws a
- * disc about that size or larger). Three slots, for the selected game and
+ * 160x160 (default) or 224x224 GX_TF_CMPR texture per game, no mip chain.
+ * Three slots, for the selected game and
  * the one either side of it. Each cache refuses the others' packs.
  */
 #define UI_DISCS_SLOTS 3

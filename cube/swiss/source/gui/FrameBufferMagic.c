@@ -2372,7 +2372,7 @@ static const gameflowQuad_t gameflowSpotlightCover =
  * the other rings, so a case can be seen falling back and the next one
  * swinging in. */
 static const float gameflowJewelCasePrint[4] = {0.0f, 0.125f, 0.75f, 0.875f};
-/* A disc from discs.pak fills its 160x160 square. */
+/* A disc from discs.pak fills its 160x160 or 224x224 square. */
 static const float gameflowJewelCaseDisc[4] = {0.0f, 0.0f, 1.0f, 1.0f};
 static const gameflowQuad_t gameflowJewelCaseCover =
 	{{{245.0f, 106.0f}, {395.0f, 106.0f}, {395.0f, 306.0f}, {245.0f, 306.0f}}};
@@ -2707,7 +2707,6 @@ static void _GameflowDrawBanner(const gameflowQuad_t *quad,
 	drawInit();
 	GX_SetNumTevStages(1);
 	GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
-	GX_InvalidateTexAll();
 	GX_LoadTexObj(texture, GX_TEXMAP0);
 	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
 		GX_Position3f32(quad->point[0].x, quad->point[0].y, 0.0f);
@@ -2738,7 +2737,6 @@ static void _GameflowDrawPoster(const gameflowRenderCard_t *card,
 	GX_SetNumTevStages(1);
 	GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA,
 		GX_LO_CLEAR);
-	GX_InvalidateTexAll();
 	GX_LoadTexObj(texture, GX_TEXMAP0);
 	GX_Begin(GX_QUADS, GX_VTXFMT0, 4);
 		GX_Position3f32(content.point[0].x, content.point[0].y, 0.0f);
@@ -2781,7 +2779,6 @@ static void _GameflowDrawBoxPoster(const gameflowRenderCard_t *card,
 	drawInit();
 	GX_SetNumTevStages(1);
 	GX_SetBlendMode(GX_BM_BLEND, GX_BL_SRCALPHA, GX_BL_INVSRCALPHA, GX_LO_CLEAR);
-	GX_InvalidateTexAll();
 	GX_LoadTexObj(texture, GX_TEXMAP0);
 	GX_Begin(GX_QUADS, GX_VTXFMT0, UI_BOX_CASE_STRIPS * 4);
 	for(strip = 0; strip < UI_BOX_CASE_STRIPS; ++strip) {
@@ -4303,6 +4300,9 @@ static void _DrawGameflow(uiDrawObj_t *evt)
 	if(frame == NULL || !frame->hasSnapshot || frame->itemCount == 0u) {
 		return;
 	}
+	/* The video lock holds every published banner and poster stable until
+	 * the frame completes. Invalidate once per list, including tile replays. */
+	GX_InvalidateTexAll();
 	focusRecord = _GameflowFindRecord(&data->snapshot, frame->focusIndex,
 		&focusRecordIndex);
 	if(focusRecord != NULL && UIGameflowDetail_Matches(&data->detail,
@@ -4668,8 +4668,8 @@ static void _DrawGameflow(uiDrawObj_t *evt)
 				"D-PAD  BROWSE   A  OPEN   B  BACK" :
 				"D-PAD  BROWSE   A  OPEN   X  BACK   B  HOME") :
 				data->snapshot.folder[0] ?
-				"D-PAD  BROWSE   A  OPEN   Y  SETTINGS   B  BACK" :
-				"D-PAD  BROWSE   A  OPEN   Y  SETTINGS   X  BACK   B  HOME",
+				"D-PAD  BROWSE   A  OPEN   Y  SETTINGS   HOLD START  FIND   B  BACK" :
+				"D-PAD  BROWSE   A  OPEN   Y  SETTINGS   HOLD START  FIND   B  HOME",
 				0.46f, ALIGN_CENTER, command);
 		}
 	}
@@ -6545,6 +6545,7 @@ void DrawCheatsSelector(const char *fileName)
 typedef struct {
 	uiManualView_t view;
 	float hintScale;
+	uiManualCache_t retained;
 } drawManualEvent_t;
 
 static void _ManualPage(const uiManualView_t *v)
@@ -6655,6 +6656,8 @@ void DrawUpdateManual(uiDrawObj_t *page, const uiManualView_t *view)
 	LWP_MutexLock(_videomutex);
 	if(!page->disposed && page->type == EV_MANUAL && page->data != NULL) {
 		drawManualEvent_t *data = page->data;
+		if(memcmp(&data->view, view, sizeof(*view)) != 0)
+			memset(&data->retained, 0, sizeof(data->retained));
 		data->view = *view;
 		data->hintScale = hintScale;
 	}
@@ -8931,6 +8934,25 @@ static bool _FrameCovered(uiDrawObjQueue_t *queue)
 	return false;
 }
 
+#if UI_EXPERIMENTAL_540P && !UI_PERF_CAPTURE
+/* The last opaque page is the only safe reuse candidate. A dialog, a
+ * transition, a trial countdown or a video switch breaks the sequence.
+ * Never reuse a live cube, a pack texture, or a frame with an overlay. */
+static bool _RetainManual(uiDrawObjQueue_t *queue)
+{
+	static u32 frame;
+	frame++;
+	if(!queue || !UI540_Steady() || launchFading || UIScene_Frame()->transitioning ||
+		UIScene_Frame()->introProgress < 1.0f) return false;
+	while(queue->next) queue = queue->next;
+	uiDrawObj_t *event = queue->event;
+	if(!event || event->type != EV_MANUAL || event->child || !event->data) return false;
+	drawManualEvent_t *manual = event->data;
+	return manual->view.texels && UIManual_Reusable(&manual->retained, frame,
+		whichfb, xfb[whichfb]);
+}
+#endif
+
 static void *videoUpdate(void *videoEventQueue) {
 	GX_SetCurrentGXThread();
 	
@@ -8993,9 +9015,13 @@ static void *videoUpdate(void *videoEventQueue) {
 		}
 		/* One shape and one language for the whole frame, whatever Settings
 		 * does meanwhile. */
+		u16 width = vmode->fbWidth, height = vmode->xfbHeight;
 		UIStage_SetWide(UI540_Active() || swissSettings.menuWidescreen);
 		UILang_Select(swissSettings.menuLanguage);
 #if UI_EXPERIMENTAL_540P
+#if !UI_PERF_CAPTURE
+		if(_RetainManual((uiDrawObjQueue_t*)videoEventQueue)) goto presentFrame;
+#endif
 		if(UI540_Active()) {
 			if(!backgroundCovered && sceneRenderingEnabled) {
 				static const float waveSpeeds[WAVE_SPEED_MAX] = {1.0f, 3.0f, 0.5f};
@@ -9044,8 +9070,7 @@ static void *videoUpdate(void *videoEventQueue) {
 #endif
 		
 		//Copy EFB->XFB
-		u16 width = vmode->fbWidth;
-		u16 height;
+
 #if UI_EXPERIMENTAL_540P
 		if(UI540_Active()) {
 			drawInit();
@@ -9064,6 +9089,9 @@ static void *videoUpdate(void *videoEventQueue) {
 		height = GX_SetDispCopyYScale(getYScaleFactor(vmode->efbHeight, vmode->xfbHeight));
 		copyDisplayFrame(xfb[whichfb]);
 		}
+#if UI_EXPERIMENTAL_540P && !UI_PERF_CAPTURE
+presentFrame:
+#endif
 		GX_DrawDone();
 #if UI_EXPERIMENTAL_540P
 		if(UI540_Active()) UI540_EndFrame(experimentalWorkStart);

@@ -49,7 +49,7 @@ static const struct {
 	{ 11,  2, 12 }, /* Display */
 	{ 26,  2, 27 }, /* Console, including Clock Mode and Clock Position */
 	{  8,  2,  9 }, /* Storage: its Library Path and Save Folder too */
-	{ 26,  2, 27 }, /* Network, including the six updater and content rows */
+	{ 27,  2, 28 }, /* Network, including adapter speed */
 	{ 11,  2, 12 }, /* Library: Load at startup, Library Folders and Saves on Details too; no File Browser Types */
 	{  4,  2,  5 }, /* Developer */
 	{  2,  2,  3 }, /* Manual Clock */
@@ -1008,12 +1008,12 @@ static void test_value_list_geometry(void) {
 
 /* The help card holds the longest tooltip (the audit caps them at 16 lines
  * of 68 characters) inside the safe area. */
-/* Settings › Network hides its six update and content rows, without a
+/* Settings › Network hides its seven adapter rows, without a
  * network adapter: the page then lays out, scrolls and exits as if it had
  * only the rows it shows, and every other page keeps all of its own. */
 static void test_hidden_tail_rows(void) {
 	const int network = 6;
-	const int tail = 6;
+	const int tail = 7;
 	int full = UISetLayout_PageDesc(network)->rowCount;
 	uiSetLayout_t l;
 

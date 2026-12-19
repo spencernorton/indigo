@@ -3858,6 +3858,12 @@ void IndigoBackground_Prepare540p(float seconds, bool backdropAnimated,
 	if(!scene || !scene->visible || scene->introProgress < BOOT_CUBE_HANDOFF) {
 		return;
 	}
+	/* Only the settled wide Library pose parks the entire cube offstage.
+	 * Keep the prepass for every turn, intro, partial reveal and detail. */
+	if(scene->scene == UI_SCENE_LIBRARY && !scene->transitioning &&
+		scene->introProgress >= 1.0f && scene->libraryReveal >= 1.0f &&
+		scene->cubeX <= -3.59f * UIStage_PixelWidth() && scene->cubeScale <= 0.45f)
+		return;
 	bool backdropMotionActive = backdropAnimated && scene->visible;
 	bool cubeMotionActive = cubeAnimated && scene->visible;
 	float drift = backdropMotionActive ? sinf(seconds * 0.12f) * 5.0f : 0.0f;

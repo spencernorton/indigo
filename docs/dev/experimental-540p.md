@@ -56,17 +56,18 @@ is replayed across four rectangles, copied into alternating 720 x 540 YUYV
 framebuffers. Each rectangle stays inside a 400 x 274 EFB working area; the
 whole image never has to fit in the EFB at once. Horizontal and vertical halos
 keep the copied edges away from the working area's edges. Every destination
-pixel is written each frame, and each copy destination is 32-byte aligned.
+pixel is written on each redraw, and each copy destination is 32-byte aligned.
 
 The logical 640 x 480 stage and existing widescreen projection are retained.
 This renders geometry and text at the larger source size; it does not resize
 a completed 480-line frame. Indexed Jewel Case geometry is emitted into the
 outer frame list directly, because nested GX display lists are unsupported.
 
-This first version does **not** use the diagnostic's dirty-region or cached
-tile strategies. Animated backgrounds can change most of the image. Reusing
-those pixels needs per-buffer history and correct invalidation before it can
-be enabled in the interface.
+An opaque, stationary manual page can reuse each framebuffer after both
+have been drawn. A page change, scroll, overlay, trial or transition
+invalidates the history. Performance builds redraw for the overlay.
+Animated menus still replay all four tiles. Press X in a manual for a
+32/27 reading zoom. A 640-column page then spans output columns 40–679.
 
 Before `UI540_RecordBegin()` opens the tiled frame display list,
 `IndigoBackground_Prepare540p()` runs a full-stage (`640 x 480`) EFB pre-pass
@@ -78,7 +79,9 @@ replay, the cube's front and visible side faces sample `s_glassSceneTex` and
 `s_glassBloomATex` through the 3-channel RGB prismatic dispersion and
 screen-space refraction shader (including view-ray refraction on angled side
 faces and camera-facing smoked plate weighting) without issuing mid-tile EFB
-copies.
+copies. A settled Library pose skips this preparation when the cube is
+completely offscreen. Grid shares one texture invalidation across its
+posters, and a moving Jewel Case uses fewer vertices on its tray hub.
 
 The `540p` build also enables an 8-bit (`GX_TF_I8`, `512 x 512`) contrast-shaped
 font sheet, 1:1 native-phase `GX_TF_RGB565` artwork decoding with flat-gradient

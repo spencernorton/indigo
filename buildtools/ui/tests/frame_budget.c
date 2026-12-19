@@ -21,6 +21,20 @@
 #include <string.h>
 #include <gccore.h>
 
+#ifdef TEST_TILED_MENU
+#define UI_EXPERIMENTAL_540P 1
+#define GX_SetViewport(...) STUBCALL()
+#define GX_SetScissorBoxOffset(...) STUBCALL()
+#define GX_ANISO_4 2
+#define GX_ANISO_2 1
+#define GX_BM_NONE 0
+#define GX_LO_COPY 3
+static bool recordingMenu;
+static long prepassVertices;
+bool UI540_Active(void) { return true; }
+bool UI540_Recording(void) { return recordingMenu; }
+#endif
+
 typedef struct {
 	long sqrtCalls, trigCalls, minMaxCalls, vertices, begins, invalidations;
 	double copyPixels;
@@ -375,6 +389,13 @@ static int boxCardCount;
 
 static void drawFrame(bool bootOverlay)
 {
+#ifdef TEST_TILED_MENU
+	recordingMenu = false;
+	long before = cost.vertices;
+	IndigoBackground_Prepare540p(seconds, true, true, UIScene_Frame(), &clock, &pad, icons);
+	prepassVertices = cost.vertices - before;
+	recordingMenu = true;
+#endif
 	IndigoBackground_Draw(seconds, true, true, UIScene_Frame(), &clock, &pad, icons);
 	if(jewelCount > 0) {
 		UIJewelCase_Draw(jewelShots, jewelCount, jewelDirection, DT, 0.0f, 0.0f, UI_MOTION_FULL, true);
@@ -407,10 +428,17 @@ static void measure(const char *name, bool bootOverlay)
 		"\"invalidations\": %ld, \"hash\": \"%016llx\"}\n", name, cost.sqrtCalls, cost.trigCalls,
 		cost.minMaxCalls, cost.vertices, cost.begins, cost.copyPixels,
 		stubStateCalls, cost.invalidations, cost.hash);
+#ifdef TEST_TILED_MENU
+	printf("{\"scene\":\"%s-prepass\", \"vertices\":%ld}\n", name, prepassVertices);
+#endif
 }
 
 static void startScene(void)
 {
+#ifdef TEST_TILED_MENU
+	/* The projection must be wide before the scene settles. */
+	UIStage_SetWide(true);
+#endif
 	UIScene_Reset();
 	UIScene_Activate();
 	settle(600);

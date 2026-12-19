@@ -196,7 +196,7 @@ int main(void)
 #define CODESET 0
 #define in_range(v,a,b) ((v)>=(a)&&(v)<=(b))
 static struct {
- int aveCompat,sramLanguage,enableUSBGecko,waitForUSBGecko;
+ int aveCompat,sramLanguage,enableUSBGecko,waitForUSBGecko,w5500Speed;
  bool rt4kOptim,disableRecalibration,disableRumble;
 } swissSettings;
 static char txtbuffer[256];
@@ -210,7 +210,9 @@ static void __env_unlock(void *unused) {
  (void)unused;assert(lockDepth==1);lockDepth--;unlocks++;
 }
 static int setenv(const char *key,const char *value,int replace) {
- assert(lockDepth==1&&replace==1&&key&&value);operations++;return 0;
+ assert(lockDepth==1&&replace==1&&key&&value);
+ if(!strcmp(key,"W5500_SPEED_MHZ"))assert(!strcmp(value,"16")&&locks==1);
+ operations++;return 0;
 }
 static int unsetenv(const char *key) {
  assert(lockDepth==1&&key);operations++;return 0;
@@ -223,10 +225,12 @@ static void __PADDisableRecalibration(bool v) {(void)v;assert(lockDepth==1);}
 static void __PADDisableRumble(bool v) {(void)v;assert(lockDepth==1);}
 /* ENVIRONMENT PUBLISHER */
 int main(void) {
+ swissSettings.w5500Speed=1;
  config_update_environ();
+ swissSettings.w5500Speed=2;
  swissSettings.enableUSBGecko=2;swissSettings.rt4kOptim=true;swissSettings.aveCompat=2;
  config_update_environ();
- assert(locks==2&&unlocks==2&&lockDepth==0&&operations==12);
+ assert(locks==2&&unlocks==2&&lockDepth==0&&operations==13);
  puts("environment publication: complete lock scope across both settings branches");
 }
 '''

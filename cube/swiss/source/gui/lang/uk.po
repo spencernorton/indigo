@@ -222,12 +222,12 @@ msgid "D-PAD  BROWSE   A  OPEN   X  BACK   B  HOME"
 msgstr "D-PAD  ГОРТАТИ   A  ВІДКРИТИ   X  НАЗАД   B  ГОЛОВНА"
 
 #: cube/swiss/source/gui/FrameBufferMagic.c:4448
-msgid "D-PAD  BROWSE   A  OPEN   Y  SETTINGS   B  BACK"
-msgstr "D-PAD  ГОРТАТИ   A  ВІДКРИТИ   Y  НАЛАШТУВАННЯ   B  НАЗАД"
+msgid "D-PAD  BROWSE   A  OPEN   Y  SETTINGS   HOLD START  FIND   B  BACK"
+msgstr "D-PAD  ГОРТАТИ   A  ВІДКРИТИ   Y  ОПЦІЇ   ТРИМАЙ START  ПОШУК   B  НАЗАД"
 
 #: cube/swiss/source/gui/FrameBufferMagic.c:4449
-msgid "D-PAD  BROWSE   A  OPEN   Y  SETTINGS   X  BACK   B  HOME"
-msgstr "D-PAD  ГОРТАТИ   A  ВІДКРИТИ   Y  НАЛАШТУВАННЯ   X  НАЗАД   B  ГОЛОВНА"
+msgid "D-PAD  BROWSE   A  OPEN   Y  SETTINGS   HOLD START  FIND   B  HOME"
+msgstr "D-PAD  ГОРТАТИ   A  ВІДКРИТИ   Y  ОПЦІЇ   ТРИМАЙ START  ПОШУК   B  ГОЛОВНА"
 
 #: cube/swiss/source/gui/FrameBufferMagic.c:4645 cube/swiss/source/gui/ui_home.c:742
 msgid "RESTART INDIGO?"

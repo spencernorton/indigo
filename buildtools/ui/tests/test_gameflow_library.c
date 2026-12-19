@@ -1050,8 +1050,31 @@ static void testLibraryFoldersEntries(void)
 		UI_GAMEFLOW_LIBRARY_ENTRY_SPECIAL));
 }
 
+static void testLibraryFind(void)
+{
+	unsigned char titles[2048] = {0};
+	titles[1] = UIGameflowLibrary_Initial(" alpha");
+	titles[2] = UIGameflowLibrary_Initial("Alpha (Disc 2)");
+	titles[3] = UIGameflowLibrary_Initial("1080");
+	titles[2047] = UIGameflowLibrary_Initial("Zebra");
+	CHECK(UIGameflowLibrary_Jump(titles, 2048, 1, true) == 2047);
+	CHECK(UIGameflowLibrary_Jump(titles, 2048, 2047, true) == 3);
+	CHECK(UIGameflowLibrary_Jump(titles, 2048, 3, false) == 2047);
+	CHECK(UIGameflowLibrary_Jump(titles, 2048, 2047, false) == 1);
+	CHECK(UIGameflowLibrary_Jump(titles, 3, 2, true) == 2);
+	CHECK(UIGameflowLibrary_Players("1-4 PLAYERS|ESRB E", 3));
+	CHECK(UIGameflowLibrary_Players("MICROPHONE|2 PLAYERS", 2));
+	CHECK(!UIGameflowLibrary_Players("1-2 PLAYERS", 3));
+	CHECK(UIGameflowLibrary_Players("1 PLAYER", 1));
+	CHECK(UIGameflowLibrary_Players("4-1 PLAYERS", 5));
+	CHECK(UIGameflowLibrary_Players("", 5));
+	CHECK(UIGameflowLibrary_Players(NULL, 0));
+	CHECK(!UIGameflowLibrary_Players(NULL, 2));
+}
+
 int main(void)
 {
+	testLibraryFind();
 	testImageEligibility();
 	testStrictFolderEligibility();
 	testRetainedDetailDispatch();

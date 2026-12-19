@@ -52,6 +52,14 @@ bool UIContent_Open(ui_content_list_t *list, const char *text, size_t length);
 /* The next file, in the list's order; false after the last. */
 bool UIContent_Next(ui_content_list_t *list, ui_content_file_t *file);
 
+typedef enum {
+	UI_CONTENT_SMALL, UI_CONTENT_ALL, UI_CONTENT_STILLS_ONLY, UI_CONTENT_DISCS_ONLY
+} ui_content_choice_t;
+
+bool UIContent_InChoice(const ui_content_file_t *file, ui_content_choice_t choice);
+/* Returns false only when a valid new ID cannot fit. */
+bool UIContent_AddId(char (*ids)[7], size_t *count, size_t capacity, const char *id);
+
 /* Posters and cheats are for every game. A manual is for the games on the
  * card: its name is one of their six-letter IDs, or the first four letters
  * of one (the same game and region from any publisher). */

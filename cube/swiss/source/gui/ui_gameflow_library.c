@@ -9,6 +9,57 @@ static unsigned char asciiLower(unsigned char value)
 		(unsigned char)(value + ('a' - 'A')) : value;
 }
 
+bool UIGameflowLibrary_Players(const char *badges, unsigned players)
+{
+	if(!players) return true;
+	if(!badges) return players == 5;
+	for(const char *p = badges; *p;) {
+		const char *end = strchr(p, '|');
+		if(!end) end = p + strlen(p);
+		while(p < end && *p == ' ') p++;
+		if(p < end && *p >= '1' && *p <= '4') {
+			unsigned first = (unsigned)(*p++ - '0'), last = first;
+			if(end - p >= 2 && *p == '-' && p[1] >= '1' && p[1] <= '4') {
+				last = (unsigned)(p[1] - '0');
+				p += 2;
+			}
+			if(last >= first && ((end - p == 7 && !memcmp(p, " PLAYER", 7)) ||
+				(end - p == 8 && !memcmp(p, " PLAYERS", 8))))
+				return players >= first && players <= last;
+		}
+		p = *end ? end + 1 : end;
+	}
+	return players == 5;
+}
+
+unsigned char UIGameflowLibrary_Initial(const char *title)
+{
+	if(!title || !*title) return 0;
+	while(*title == ' ') title++;
+	unsigned char c = asciiLower((unsigned char)*title);
+	return c >= 'a' && c <= 'z' ? (unsigned char)(c - 'a' + 'A') : '#';
+}
+
+/* First title in the next distinct group. Zero is a parent/folder marker.
+ * The displayed titles need not be sorted in the same order as filenames. */
+size_t UIGameflowLibrary_Jump(const unsigned char *initials, size_t count,
+	size_t selected, bool forward)
+{
+	if(!initials || selected >= count) return selected;
+	size_t best = selected;
+	unsigned distance = 256u;
+	for(size_t i = 0; i < count; i++) {
+		if(!initials[i] || initials[i] == initials[selected]) continue;
+		int step = (int)initials[i] - (int)initials[selected];
+		unsigned delta = (unsigned)(forward ? step : -step) & 255u;
+		if(delta < distance) {
+			distance = delta;
+			best = i;
+		}
+	}
+	return best;
+}
+
 static size_t trimmedPathLength(const char *path)
 {
 	size_t length = path != NULL ? strlen(path) : 0u;

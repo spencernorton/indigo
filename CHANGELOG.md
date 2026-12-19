@@ -6,6 +6,18 @@ tag on `beta`. The newest changes are at the top until their release is named.
 
 ## Unreleased
 
+- In 540p60, press X to enlarge manual pages to 640 columns. Stationary
+  text follows the output pixel grid. Keep 25 compressed covers and enhance
+  up to nine, saving 2.66 MiB of memory. Reduce repeated work in Grid,
+  Jewel Case, the Library background and stationary manuals.
+- Hold START in the Library to jump by title or find games by player count.
+  Tap START for Recent as before.
+- Choose Small or All when installing game content. Look for matching manuals
+  across Library folders and offer missing optional artwork when saving
+  Spotlight or Jewel Case. Custom disc packs can now use 224×224 images.
+- Set the W5500 adapter speed separately or leave it on Auto. The content
+  installer reports the verified transfer rate.
+
 - Fix 540p poster storage and cache flushing for the smallest mip level.
   Artwork memory totals now include the enhanced textures.
 

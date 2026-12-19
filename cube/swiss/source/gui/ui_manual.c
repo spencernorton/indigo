@@ -304,6 +304,7 @@ uint32_t UIManual_MaxScroll(const uiManualPage_t *page, float zoom)
 {
 	float over = (float)page->height * zoom - visibleRows();
 
+	if(zoom == UI_MANUAL_READ_ZOOM && over > 0.0f) return (uint32_t)ceilf(over);
 	return over > 0.0f ? (uint32_t)(over + 0.5f) : 0u;
 }
 
@@ -336,6 +337,10 @@ uiManualRect_t UIManual_Place(const uiManualPage_t *page, bool whole,
 	rect.width = (float)page->width * zoom;
 	rect.height = (float)page->height * zoom;
 	rect.x = floorf(((float)UI_MANUAL_WIDTH - rect.width) / 2.0f);
+	if(zoom == UI_MANUAL_READ_ZOOM) {
+		/* Center in output pixels. At full width the first column is 40. */
+		rect.x = (float)(((int)UI_MANUAL_WIDTH - (int)page->width) / 2 - 50) * zoom;
+	}
 	most = UIManual_MaxScroll(page, zoom);
 	if(rect.height < visibleRows()) {
 		rect.y = floorf((visibleRows() - rect.height) / 2.0f);
@@ -350,4 +355,16 @@ bool UIManual_Fits(uint32_t freeBytes, const uiManualInfo_t *info)
 {
 	return info != NULL && (uint64_t)freeBytes >=
 		(uint64_t)UI_MANUAL_SLOTS * info->recordBytes + UI_MANUAL_MEMORY_MARGIN;
+}
+
+bool UIManual_Reusable(uiManualCache_t *cache, uint32_t frame, unsigned index,
+	const void *buffer)
+{
+	if(!buffer || index >= 2) return false;
+	if(frame != cache->frame + 1u)
+		memset(cache->buffer, 0, sizeof(cache->buffer));
+	cache->frame = frame;
+	bool hit = cache->buffer[index] == buffer;
+	cache->buffer[index] = buffer;
+	return hit;
 }

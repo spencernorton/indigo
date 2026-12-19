@@ -59,8 +59,9 @@ See [Source](source.md).
 | D-pad or stick | Move through your games: see the layouts below. |
 | A | Open the game's details. |
 | Y | The game's own settings. Leaving them shows its details. |
-| X | Up one folder. |
-| B | Back to Home. |
+| START | Tap for Recent. Hold for Find. In Find, use L or R to jump by title, or Left and Right to choose a player count and A to apply it. |
+| X | Clear a player filter or go up one folder. |
+| B | Cancel Find, clear a player filter or go back to Home. |
 
 How the D-pad moves depends on **Library Layout** (Setup › Library):
 
