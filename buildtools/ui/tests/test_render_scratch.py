@@ -57,7 +57,7 @@ int main(void) {
 def render(font, art):
     font_filter = font[font.index("#define FONT_I8_L0_BYTES"):font.index("#endif", font.index("#define FONT_I8_L0_BYTES"))]
     texel = font[font.index("static u8 fontTexel(", font.index("/* The font sheet's texel")):font.index("bool fontGlyph(")]
-    poster = art[art.index("#define SR_MAX_SRC_W"):art.index("static u32 defaultNowMs(", art.index("#define SR_MAX_SRC_W"))]
+    poster = art[art.index("#define SR_MAX_SRC_W"):art.index("#endif", art.index("#define SR_MAX_SRC_W"))]
     with tempfile.TemporaryDirectory() as path:
         binary = Path(path) / "render"
         subprocess.run([os.environ.get("CC", "cc"), "-std=c11", "-O2", "-x", "c", "-", "-o", str(binary)],
