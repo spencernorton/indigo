@@ -6,6 +6,9 @@ tag on `beta`. The newest changes are at the top until their release is named.
 
 ## Unreleased
 
+- Fix 540p poster storage and cache flushing for the smallest mip level.
+  Artwork memory totals now include the enhanced textures.
+
 - Follow upstream Swiss through `2ff1dcc9` and update the GameCube SDK to
   `libogc2 r2515.b9d6dbd`: validates Ethernet frame sizes and recovers from
   receive-buffer errors on WIZnet W5500/W6100/W6300 adapters (both inside
