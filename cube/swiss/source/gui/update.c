@@ -27,9 +27,11 @@
 #include "sha256.h"
 #include "swiss.h"
 #include "ui_content.h"
+#include "ui_lang.h"
 #include "ui_gameflow_library.h"
 #include "ui_update.h"
 #include "update.h"
+#include "content_install.h"
 #include "update_trust.h"
 #include "ui_update_slot.h"
 #include "menuaudio.h"
@@ -1199,42 +1201,11 @@ static update_result_t contentFetch(update_check_t *check, DEVICEHANDLER_INTERFA
 	return replace && device->deleteFile(old) ? UPDATE_WRITE_FAIL : UPDATE_OK;
 }
 
-/* The games in the folder browsed last: each disc's own ID, or a game
- * folder's. Known gap: that one folder only; a Library kept in several
- * folders gets its manuals one folder at a time. */
-static size_t contentGameIds(char (*ids)[7], size_t capacity)
-{
-	file_handle *entries = getCurrentDirEntries();
-	int count = getCurrentDirEntryCount();
-	size_t found = 0;
-
-	for(int i = 0; entries != NULL && i < count && found < capacity; i++) {
-		file_handle *entry = &entries[i];
-		lockFile(entry);
-		if(entry->fileType == IS_DIR) {
-			if(UIGameflowLibrary_ParseGameFolderName(getRelativeName(entry->name),
-				ids[found], NULL, 0))
-				found++;
-		}
-		else {
-			if(entry->meta == NULL)
-				populate_meta(entry);
-			if(entry->meta != NULL && entry->meta->diskId.gamename[0]) {
-				memcpy(ids[found], entry->meta->diskId.gamename, 4);
-				memcpy(ids[found] + 4, entry->meta->diskId.company, 2);
-				ids[found][6] = '\0';
-				found++;
-			}
-		}
-		unlockFile(entry);
-	}
-	return found;
-}
-
 /* The signed list, then every listed file the card lacks or holds a
  * different copy of. Tells the user itself unless something fails. */
 static update_result_t contentInstall(update_check_t *check,
-	DEVICEHANDLER_INTERFACE *device, uint32_t *done, uint32_t *total)
+	DEVICEHANDLER_INTERFACE *device, uint32_t *done, uint32_t *total,
+	ui_content_choice_t choice)
 {
 	update_result_t result = UPDATE_OK;
 	ui_content_list_t list;
@@ -1245,8 +1216,9 @@ static update_result_t contentInstall(update_check_t *check,
 	uint32_t length = check->manifest.size;
 	uint32_t at;
 	u64 bytes = 0;
-	size_t games;
-	char message[192];
+	size_t games = 0;
+	bool partial = false, cancelled = false;
+	char message[256];
 	char sizeText[32];
 	uiDrawObj_t *box;
 	device_info *space;
@@ -1289,11 +1261,19 @@ static update_result_t contentInstall(update_check_t *check,
 	ensure_path(DEVICE_CUR, "swiss/ui", NULL, false);
 	ensure_path(DEVICE_CUR, "swiss/ui/manuals", NULL, false);
 	ensure_path(DEVICE_CUR, "swiss/cheats", NULL, false);
+	if(choice == UI_CONTENT_SMALL || choice == UI_CONTENT_ALL) {
+		box = DrawPublish(DrawProgressBar(true, 0, "Finding manuals across Library folders   B  CANCEL"));
+		games = libraryManualIds(ids, CONTENT_GAMES_MAX, &partial, &cancelled);
+		DrawDispose(box);
+		if(cancelled || devices[DEVICE_CUR] != device) {
+			result = UPDATE_CANCELLED;
+			goto done;
+		}
+	}
 	box = DrawPublish(DrawProgressBar(true, 0, "Checking installed game content"));
-	games = contentGameIds(ids, CONTENT_GAMES_MAX);
 	for(at = 0; UIContent_Next(&list, &file); at++) {
 		bool installed;
-		if(!UIContent_Wanted(&file, (const char (*)[7])ids, games))
+		if(!UIContent_InChoice(&file, choice) || !UIContent_Wanted(&file, (const char (*)[7])ids, games))
 			continue;
 		result = contentPrepare(device, &file, check->source.chunk, &installed);
 		if(result != UPDATE_OK)
@@ -1309,8 +1289,8 @@ static update_result_t contentInstall(update_check_t *check,
 	if(result != UPDATE_OK)
 		goto done;
 	if(*total == 0) {
-		updateTell(D_INFO, games ? "Game content is up to date." :
-			"Posters and cheats are up to date.\nBrowse your games to add manuals.");
+		updateTell(D_INFO, partial ? "Selected files are current.\nManual scan incomplete. Check the Library path." :
+			"Selected game content is up to date.");
 		goto done;
 	}
 	space = device->info ? device->info(device->initial) : NULL;
@@ -1320,11 +1300,14 @@ static update_result_t contentInstall(update_check_t *check,
 	}
 	formatBytes(sizeText, (off_t)bytes, 0, false);
 	snprintf(message, sizeof(message),
-		"Install %u game content files (%s)?\n%u poster files, %u cheats, %u manuals\nA  INSTALL    B  CANCEL",
-		(unsigned)*total, sizeText, (unsigned)counts[UI_CONTENT_POSTERS],
-		(unsigned)counts[UI_CONTENT_CHEATS], (unsigned)counts[UI_CONTENT_MANUALS]);
+		UI_T("Install %u files (%s)?\n%s%u art, %u cheats, %u manuals\nA  INSTALL    B  CANCEL"),
+		(unsigned)*total, sizeText, partial ? UI_T("Partial scan. ") : "",
+		(unsigned)counts[UI_CONTENT_POSTERS], (unsigned)counts[UI_CONTENT_CHEATS],
+		(unsigned)counts[UI_CONTENT_MANUALS]);
 	if(!updateAsk(message))
 		goto done;
+
+	u64 started = SYS_GetSystemTime();
 
 	list.cursor = 0;
 	for(at = 0; UIContent_Next(&list, &file); at++) {
@@ -1337,7 +1320,13 @@ static update_result_t contentInstall(update_check_t *check,
 			goto done;
 		(*done)++;
 	}
-	updateTell(D_INFO, "Game content installed.\nFind posters and manuals in the Library.\nPress Y on game details for cheats.");
+	u32 elapsed = diff_msec(started, SYS_GetSystemTime());
+	u32 rate = elapsed ? (u32)(bytes * 1000u / elapsed) : 0;
+	print_debug("Content verified: %llu bytes, %u ms, %u B/s\n",
+		(unsigned long long)bytes, (unsigned)elapsed, (unsigned)rate);
+	snprintf(message, sizeof(message), UI_T("Game content installed.\n%u files verified at %u KiB/s."),
+		(unsigned)*done, (unsigned)(rate / 1024u));
+	updateTell(D_INFO, message);
 done:
 	free(check->source.chunk);
 	check->source.chunk = NULL;
@@ -1347,7 +1336,7 @@ done:
 	return result;
 }
 
-void updateInstallContent(void)
+static void installChoice(ui_content_choice_t choice)
 {
 	DEVICEHANDLER_INTERFACE *device = devices[DEVICE_CUR];
 	uint32_t done = 0;
@@ -1368,7 +1357,7 @@ void updateInstallContent(void)
 	check->source.gameContent = true;
 	checkForeground(check, false, "Checking for game content");
 	if(check->result == UPDATE_OK)
-		check->result = contentInstall(check, device, &done, &total);
+		check->result = contentInstall(check, device, &done, &total, choice);
 	if(check->result != UPDATE_OK) {
 		char message[192];
 		const char *reason = failureText(check->result, true);
@@ -1380,6 +1369,37 @@ void updateInstallContent(void)
 	}
 	free(check->source.scratch);
 	free(check);
+}
+
+void updateInstallContent(void)
+{
+	u32 mask = BUTTON_A | BUTTON_B | BUTTON_X, held;
+	uiDrawObj_t *box = DrawPublish(DrawMessageBox(D_INFO,
+		"Small includes covers, text, cheats and manuals.\n"
+		"All adds stills and disc art.\n"
+		"A  SMALL    X  ALL    B  CANCEL"));
+	while(padsButtonsHeld() & mask) VIDEO_WaitVSync();
+	(void)padsButtonsTaken(mask);
+	while(!(held = (padsButtonsHeld() | padsButtonsTaken(mask)) & mask)) VIDEO_WaitVSync();
+	while(padsButtonsHeld() & mask) VIDEO_WaitVSync();
+	(void)padsButtonsTaken(mask);
+	DrawDispose(box);
+	if(!(held & BUTTON_B)) installChoice(held & BUTTON_X ? UI_CONTENT_ALL : UI_CONTENT_SMALL);
+}
+
+/* Saved layout indices. Offer only a missing pack, after a successful
+ * settings save. Never start a network request just from cycling a row. */
+void updateOfferLayout(int layout)
+{
+	DEVICEHANDLER_INTERFACE *device = devices[DEVICE_CUR];
+	if((layout != 3 && layout != 4) || !device || !(device->features & FEAT_WRITE) ||
+		!device->statFile || !device->initial) return;
+	file_handle file;
+	contentFile(&file, device, layout == 3 ? "swiss/ui/stills.pak" : "swiss/ui/discs.pak", "");
+	if(!device->statFile(&file)) return;
+	if(updateAsk(layout == 3 ? "Check for Spotlight stills?\nA  CHECK SIZE    B  SKIP" :
+		"Check for Jewel Case disc art?\nA  CHECK SIZE    B  SKIP"))
+		installChoice(layout == 3 ? UI_CONTENT_STILLS_ONLY : UI_CONTENT_DISCS_ONLY);
 }
 
 static void *probeThread(void *arg)

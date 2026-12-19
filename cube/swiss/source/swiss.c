@@ -31,6 +31,7 @@
 
 #include "swiss.h"
 #include "update.h"
+#include "content_install.h"
 #include "main.h"
 #include "util.h"
 #include "info.h"
@@ -62,6 +63,7 @@
 #include "gui/ui_gameflow_detail.h"
 #include "gui/saves_stats.h"
 #include "gui/ui_gameflow_library.h"
+#include "gui/ui_content.h"
 #include "gui/ui_cheats.h"
 #include "gui/ui_folder.h"
 #include "gui/ui_gameflow_ownership.h"
@@ -4252,6 +4254,82 @@ static bool gameflowReadResolverHeader(file_handle *file,
 	return true;
 }
 
+/* Only the explicit content installer walks the configured Library. The
+ * stack owns each listing until its children finish. Never replace the
+ * browser's sorted entries, current directory or per-device selection. */
+size_t libraryManualIds(char (*ids)[7], size_t capacity, bool *partial, bool *cancelled)
+{
+	enum { DEPTH = 8, MAX_DIRS = 128, MAX_ENTRIES = 8192 };
+	typedef struct { file_handle *files; int count, next; } level_t;
+	level_t levels[DEPTH] = {0};
+	DEVICEHANDLER_INTERFACE *device = devices[DEVICE_CUR];
+	file_handle root;
+	size_t found = 0;
+	int depth = 0, directories = 0, entries = 0;
+	*partial = *cancelled = false;
+	if(!device || !device->readDir || !device->seekFile || !homeLibraryOn(device, &root)) {
+		*partial = true;
+		return 0;
+	}
+	(void)padsButtonsTaken(BUTTON_B);
+	while(depth >= 0) {
+		level_t *level = &levels[depth];
+		if(!directories) {
+			directories++;
+			level->count = device->readDir(&root, &level->files, -1);
+		}
+		if((padsButtonsHeld() | padsButtonsTaken(BUTTON_B)) & BUTTON_B) *cancelled = true;
+		if(level->count < 0 || (level->count && !level->files)) *partial = true;
+		if(!level->files || level->next >= level->count || entries >= MAX_ENTRIES ||
+			*cancelled || devices[DEVICE_CUR] != device) {
+			if(level->next < level->count) *partial = true;
+			for(int i = 0; level->files && i < level->count; i++) {
+				file_handle *entry = &level->files[i];
+				if(i < level->next && entry->fileType == IS_FILE &&
+					UIGameflowLibrary_IsGameImageName(getRelativeName(entry->name))) continue;
+				if(device->closeFile) device->closeFile(entry);
+			}
+			free(level->files);
+			*level = (level_t){0};
+			depth--;
+			continue;
+		}
+		file_handle *file = &level->files[level->next++];
+		const char *name = getRelativeName(file->name);
+		char id[7] = {0};
+		entries++;
+		if(!name || !*name || !strcmp(name, ".") || !strcmp(name, "..")) continue;
+		if(file->fileType == IS_DIR) {
+			if(!UIGameflowLibrary_ParseGameFolderName(name, id, NULL, 0)) {
+				if(depth + 1 >= DEPTH || directories >= MAX_DIRS) {
+					*partial = true;
+					continue;
+				}
+				level_t *child = &levels[++depth];
+				directories++;
+				child->count = device->readDir(file, &child->files, -1);
+				continue;
+			}
+		} else if(file->fileType == IS_FILE && UIGameflowLibrary_IsGameImageName(name)) {
+			uiGameflowResolverEntry_t header = {0};
+			bool valid = gameflowReadResolverHeader(file, &header);
+			/* Release even a short read before opening another image. */
+			if(device->closeFile) device->closeFile(file);
+			if(!valid) {
+				*partial = true;
+				continue;
+			}
+			memcpy(id, header.gameId, 6);
+		} else continue;
+		if(!UIContent_AddId(ids, &found, capacity, id)) {
+			*partial = true;
+			entries = MAX_ENTRIES;
+		}
+	}
+	if(devices[DEVICE_CUR] != device) *cancelled = true;
+	return found;
+}
+
 static bool gameflowPopulateResolvedMeta(file_handle *file,
 	const uiGameflowResolverEntry_t *header)
 {
@@ -4960,6 +5038,118 @@ static void folderArtClose(void)
 	folderArtOpen = false;
 }
 
+static const char *const playerLabels[] = {
+	"All games", "1 player", "2 players", "3 players", "4 players", "Players unknown"
+};
+
+static int libraryIndex(file_handle **files, int count, file_handle *selected)
+{
+	for(int i = 0; i < count; i++) if(files[i] == selected) return i;
+	return 0;
+}
+
+static bool libraryPlayerMatch(file_handle *file, unsigned players)
+{
+	char id[7] = {0}, badges[UI_GAMEFLOW_DETAIL_BADGE_LINE] = {0};
+	if(file->fileType == IS_DIR) {
+		if(!UIGameflowLibrary_ParseGameFolderName(getRelativeName(file->name), id, NULL, 0))
+			return false;
+	} else if(file->fileType == IS_FILE) {
+		lockFile(file);
+		if(file->meta) gameflowCopyDiskId(id, &file->meta->diskId);
+		if(!id[0] && file->device && file->device->seekFile && file->device->closeFile) {
+			uiGameflowResolverEntry_t header = {0};
+			if(gameflowReadResolverHeader(file, &header)) memcpy(id, header.gameId, 6);
+			gameflowFreshHandle(file);
+		}
+		unlockFile(file);
+	} else return false;
+	if(id[0]) DrawGameflowFeatures(devices[DEVICE_CUR], id, badges, sizeof(badges));
+	return UIGameflowLibrary_Players(badges, players);
+}
+
+static void libraryJump(file_handle **files, int count, bool forward)
+{
+	unsigned char *letters = calloc((size_t)count, 1);
+	if(!letters) return;
+	for(int i = 0; i < count; i++) {
+		file_handle *file = files[i];
+		if(file->fileType == IS_SPECIAL) continue;
+		lockFile(file);
+		const char *name = getRelativeName(file->name);
+		if(file->meta && file->meta->displayName && file->meta->displayName[0]) name = file->meta->displayName;
+		letters[i] = UIGameflowLibrary_Initial(name);
+		unlockFile(file);
+	}
+	curSelection = (int)UIGameflowLibrary_Jump(letters, (size_t)count, (size_t)curSelection, forward);
+	free(letters);
+}
+
+/* Filtering is a private pointer view. Keep both discs, the original list
+ * and the exact selected pointer. No I/O or allocation in the renderer. */
+static void libraryFind(file_handle **all, int total, file_handle ***files,
+	int *count, unsigned *filter)
+{
+	const u32 mask = BUTTON_A | BUTTON_B | BUTTON_LEFT | BUTTON_RIGHT | BUTTON_L | BUTTON_R;
+	unsigned choice = *filter;
+	const char *notice = "";
+	while(padsButtonsHeld() & BUTTON_START) VIDEO_WaitVSync();
+	for(;;) {
+		char message[192];
+		snprintf(message, sizeof(message), UI_T("Find    <  %s  >\n%s\nA  APPLY    B  CANCEL"),
+			UI_T(playerLabels[choice]), UI_T(*notice ? notice : "LEFT/RIGHT  PLAYERS    L/R  TITLE"));
+		uiDrawObj_t *box = DrawPublish(DrawMessageBox(D_INFO, message));
+		while(padsButtonsHeld() & mask) VIDEO_WaitVSync();
+		(void)padsButtonsTaken(mask);
+		u32 held;
+		while(!(held = (padsButtonsHeld() | padsButtonsTaken(mask)) & mask)) VIDEO_WaitVSync();
+		while(padsButtonsHeld() & mask) VIDEO_WaitVSync();
+		(void)padsButtonsTaken(mask);
+		DrawDispose(box);
+		if(held & BUTTON_B) return;
+		if(held & (BUTTON_L | BUTTON_R)) {
+			libraryJump(*files, *count, (held & BUTTON_R) != 0);
+			return;
+		}
+		notice = "";
+		if(held & (BUTTON_LEFT | BUTTON_RIGHT)) {
+			choice = (choice + ((held & BUTTON_RIGHT) ? 1u : 5u)) % 6u;
+			continue;
+		}
+		if(choice == *filter) return;
+		file_handle **next = all;
+		int found = total;
+		if(choice) {
+			next = calloc((size_t)total, sizeof(*next));
+			if(!next) { notice = "Not enough memory."; continue; }
+			box = DrawPublish(DrawProgressBar(true, 0, "Checking player counts   B  CANCEL"));
+			found = 0;
+			(void)padsButtonsTaken(BUTTON_B);
+			for(int i = 0; i < total; i++) {
+				if((padsButtonsHeld() | padsButtonsTaken(BUTTON_B)) & BUTTON_B) {
+					DrawDispose(box);
+					free(next);
+					while(padsButtonsHeld() & BUTTON_B) VIDEO_WaitVSync();
+					return;
+				}
+				if(libraryPlayerMatch(all[i], choice)) next[found++] = all[i];
+			}
+			DrawDispose(box);
+			if(!found) {
+				free(next);
+				notice = "No matches. Try All games.";
+				continue;
+			}
+		}
+		curSelection = libraryIndex(next, found, (*files)[curSelection]);
+		if(*files != all) free(*files);
+		*files = next;
+		*count = found;
+		*filter = choice;
+		return;
+	}
+}
+
 /* The Library: a Library location's games (and, with Library Folders, its
  * folders), in the layout Setup chose. menu_loop calls it only where
  * gameflowLibraryMode finds a Library. */
@@ -4974,6 +5164,9 @@ uiDrawObj_t* renderFileCarousel(file_handle** directory, int num_files, uiDrawOb
 	if(curSelection == 0 && num_files > 1 && directory[0]->fileType==IS_SPECIAL) {
 		curSelection = 1; // skip the ".." by default
 	}
+	file_handle **allGames = directory;
+	int allCount = num_files;
+	unsigned playerFilter = 0;
 	uiGameflowLibraryMode_t gameflowMode = gameflowLibraryMode(directory, num_files);
 	/* Only Library Folders shows folders, and their posters. */
 	u64 folderListing = swissSettings.libraryFolders ?
@@ -5005,6 +5198,8 @@ uiDrawObj_t* renderFileCarousel(file_handle** directory, int num_files, uiDrawOb
 		if(drawn) {
 			gameflowDirection = UI_GAMEFLOW_DIRECTION_NONE;
 			gameflowSnapTransition = false;
+			if(playerFilter)
+				strlcpy(gameflowSnapshot->folder, playerLabels[playerFilter], sizeof(gameflowSnapshot->folder));
 			folderArtShow(gameflowSnapshot, folderListing);
 			if(!DrawUpdateGameflow(filePanel, gameflowSnapshot)) {
 				uiDrawObj_t *newPanel = DrawGameflow(gameflowSnapshot);
@@ -5069,6 +5264,30 @@ uiDrawObj_t* renderFileCarousel(file_handle** directory, int num_files, uiDrawOb
 		}
 		/* No artwork I/O may outlive the idle loop into an input action. */
 		DrawGameflowPausePosters();
+		/* Tap Start for Recent. Hold for Find without changing the focused title. */
+		if(browserButtons == BUTTON_START) {
+			u32 since = VIDEO_GetRetraceCount();
+			while((padsButtonsHeld() & BUTTON_START) && VIDEO_GetRetraceCount() - since < 24u)
+				VIDEO_WaitVSync();
+			if(padsButtonsHeld() & BUTTON_START) {
+				meta_thread_stop();
+				CardArt_Pause();
+				libraryFind(allGames, allCount, &directory, &num_files, &playerFilter);
+				gameflowSnapTransition = true;
+				meta_thread_start(loadingBox);
+				continue;
+			}
+		}
+		if(playerFilter && (browserButtons & (BUTTON_B | BUTTON_X))) {
+			curSelection = libraryIndex(allGames, allCount, directory[curSelection]);
+			free(directory);
+			directory = allGames;
+			num_files = allCount;
+			playerFilter = 0;
+			gameflowSnapTransition = true;
+			while(padsButtonsHeld() & (BUTTON_B | BUTTON_X)) VIDEO_WaitVSync();
+			continue;
+		}
 		/* Y on a game opens its settings through its Detail: never on the
 		 * parent card, and A wins a press of both. */
 		bool openSettings = !(browserButtons & BUTTON_A) &&
@@ -5242,6 +5461,11 @@ uiDrawObj_t* renderFileCarousel(file_handle** directory, int num_files, uiDrawOb
 	}
 leaveLibrary:
 	meta_thread_stop();
+	if(directory != allGames) {
+		if(!needsRefresh && curSelection >= 0 && curSelection < num_files)
+			curSelection = libraryIndex(allGames, allCount, directory[curSelection]);
+		free(directory);
+	}
 	/* The folders' posters stay on screen while the next listing is read. */
 	CardArt_Pause();
 	DrawDispose(loadingBox);

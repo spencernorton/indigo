@@ -72,6 +72,19 @@ int main(void)
 	CHECK(near((UIStage_Right() - UIStage_Left()) / 480.0f, 16.0f / 9.0f));
 	CHECK(near(UIStage_Left() + UIStage_Right(), 640.0f));
 
+	for(size_t i = 0; i < sizeof(xs) / sizeof(xs[0]); i++) {
+		float x = xs[i], y = 71.625f;
+		UIStage_Text540(&x, &y, true, false);
+		CHECK(near(x * 27 / 32, roundf(xs[i] * 27 / 32)));
+		CHECK(near(y * 9 / 8, 81.0f));
+		float thin = x;
+		UIStage_Text540(&x, &y, true, true);
+		CHECK(near((x - thin) * 27 / 32, 1.0f));
+		x = xs[i]; y = 71.625f;
+		UIStage_Text540(&x, &y, false, false);
+		CHECK(x == xs[i] && y == 71.625f);
+	}
+
 	/* The squeezed 2D projection puts the stage's edges on the frame's. */
 	ortho(m); ortho(plain); UIStage_Project(m);
 	CHECK(near(orthoClipX(m, UIStage_Left()), -1.0f));

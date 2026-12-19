@@ -49,9 +49,9 @@ screen, and **B** there goes back to the File Browser, on the same row.
   System › [Memory Cards](memory-cards.md) opens the individual saves and
   their details.
 - **Manual**, at the top of the rows, for a game whose manual is on the
-  card: its page count. A on it opens the manual, at the width of the
-  screen; Up and Down scroll, Left and Right turn the page, Y shows the
-  whole page and B comes back here. Indigo comes with no manuals: see
+  card. Press A to read it. Up and Down scroll, Left and Right turn the
+  page, and L and R go to the first and last pages. In 540p60, X toggles
+  a larger reading size. Y shows the whole page and B comes back here. See
   [Game manuals](../MANUALS.md) to convert your own.
 - **Settings**: "Game Defaults" while the game follows them, or how many of
   its settings are its own and the first of them, such as "1 custom" and

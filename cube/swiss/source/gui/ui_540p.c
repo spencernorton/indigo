@@ -107,6 +107,7 @@ bool UI540_Active(void)
 }
 
 bool UI540_Recording(void) { return recording; }
+bool UI540_Steady(void) { return state == KEPT && UI540_Active(); }
 
 void UI540_BeginFrame(void)
 {

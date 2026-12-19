@@ -191,6 +191,7 @@ run_contracts() {
 	echo "== frame budget: what one frame of each scene costs the console =="
 	python3 ./test_render_scratch.py
 	python3 ./test_frame_budget.py
+	python3 ./test_manual_discovery.py
 	python3 ./test_jewel_lighting.py
 	python3 ./test_jewel_disc_texgen.py
 	python3 ../generate_jewel_matcap.py --check

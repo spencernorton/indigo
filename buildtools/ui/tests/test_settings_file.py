@@ -518,6 +518,12 @@ class SettingsFileTest(unittest.TestCase):
     def global_file(self, text=""):
         return pairs(self.run_harness("global", stdin=text))
 
+    def test_adapter_clock_is_independent_of_storage(self):
+        for speed in ("16MHz", "32MHz", "Auto", "invalid"):
+            settings = self.global_file(f"SD/IDE Speed=16MHz\nWIZnet W5500 Speed={speed}\n")
+            self.assertEqual(settings["SD/IDE Speed"], "16MHz")
+            self.assertEqual(settings["WIZnet W5500 Speed"], speed if speed != "invalid" else "Auto")
+
     def test_writer_and_parser_agree_on_keys(self):
         self.assertEqual(set(GLOBAL_KEYS) - READ_KEYS, set())
         self.assertEqual(set(GAME_KEYS) - READ_KEYS - WRITE_ONLY, set())

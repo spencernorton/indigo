@@ -19,6 +19,7 @@
 #include "ui_manual.h"
 #include "ui_menu_input.h"
 #include "ui_stage.h"
+#include "ui_540p.h"
 #include "manual.h"
 #include "ui_lang.h"
 
@@ -29,6 +30,10 @@
 
 static const char fullHints[] =
 	"STICK / D-PAD  SCROLL   \213 \233  PAGE   L/R  FIRST, LAST   Y  WHOLE PAGE   B  BACK";
+static const char zoomHints[] =
+	"STICK / D-PAD  SCROLL   \213  \233  PAGE   L/R  ENDS   X  ZOOM   Y  WHOLE   B  BACK";
+static const char readingHints[] =
+	"STICK / D-PAD  SCROLL   \213  \233  PAGE   L/R  ENDS   X  RESET   Y  WHOLE   B  BACK";
 static const char wholeHints[] =
 	"\213 \233  PAGE   L/R  FIRST, LAST   Y  FULL WIDTH   B  BACK";
 
@@ -238,7 +243,7 @@ static void say(const char *message)
 
 void Manual_Show(DEVICEHANDLER_INTERFACE *device, const char *gameId)
 {
-	const u32 actions = BUTTON_B | BUTTON_Y | BUTTON_LEFT | BUTTON_RIGHT |
+	const u32 actions = BUTTON_B | BUTTON_X | BUTTON_Y | BUTTON_LEFT | BUTTON_RIGHT |
 		BUTTON_L | BUTTON_R;
 	file_handle file;
 	uiManualInfo_t info;
@@ -356,6 +361,15 @@ void Manual_Show(DEVICEHANDLER_INTERFACE *device, const char *gameId)
 				menuaudio_blip();
 			}
 		}
+		if(UI540_Active() && (pressed & BUTTON_X)) {
+			float next = zoom == UI_MANUAL_READ_ZOOM && !whole ? 1.0f : UI_MANUAL_READ_ZOOM;
+			scroll = (u32)((float)scroll * next / zoom + 0.5f);
+			zoom = next;
+			whole = false;
+			menuaudio_blip();
+		}
+		if(!UI540_Active() && zoom == UI_MANUAL_READ_ZOOM) zoom = 1.0f;
+		view.zoom = zoom;
 		if(pressed & BUTTON_Y) {
 			whole = !whole;
 			menuaudio_blip();
@@ -382,7 +396,8 @@ void Manual_Show(DEVICEHANDLER_INTERFACE *device, const char *gameId)
 		snprintf(view.message, sizeof(view.message), UIManual_ShownFailed(&reader) ?
 			"Page %u can't be read." : "Reading page %u\205",
 			(unsigned)reader.page + 1u);
-		snprintf(view.hints, sizeof(view.hints), "%s", whole ? wholeHints : fullHints);
+		snprintf(view.hints, sizeof(view.hints), "%s", whole ? wholeHints :
+			!UI540_Active() ? fullHints : zoom == UI_MANUAL_READ_ZOOM ? readingHints : zoomHints);
 		DrawUpdateManual(page, &view);
 	}
 	menuaudio_select();

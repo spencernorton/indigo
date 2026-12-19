@@ -19,4 +19,8 @@ float UIStage_FrameX(float x);
  * squeeze. A fade meant to cover one pixel scales its x offset by it. */
 float UIStage_PixelWidth(void);
 
+/* Quantize a scaled glyph origin in the 720 x 540 output grid.
+ * The horizontal stage squeeze precedes the 9/8 output scale. */
+void UIStage_Text540(float *x, float *y, bool settled, bool stroke);
+
 #endif

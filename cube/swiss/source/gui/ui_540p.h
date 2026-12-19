@@ -27,6 +27,7 @@ bool UI540_Active(void);
 bool UI540_Recording(void);
 void UI540_RecordBegin(void);
 bool UI540_Present(void *xfb);
+bool UI540_Steady(void);
 void UI540_EndFrame(uint64_t started);
 void UI540_DrawStatus(void);
 void UI540_Stats(void *stats);

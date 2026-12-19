@@ -1,3 +1,16 @@
+## 2026-12-19 — 540p60 rendering and Library tools
+
+Separate the nine enhanced covers from the 25 compressed slots and fence
+their reuse. Sample stationary labels on the output grid. Reuse stationary
+manual frames, add X for reading zoom and accept 224×224 disc packs.
+Test the actual tiled Home, Grid, navigation and 480p recovery from the
+packaged DOL in Dolphin alongside the existing video patterns.
+
+Add Find, player filters, Small and All content choices, a bounded manual
+scan and a W5500-only speed setting. The feed, defaults and original art
+packs remain compatible. Translate the new controls and use START and
+D-pad glyphs in the hints. Check pacing, memory and adapter rates on hardware.
+
 ## 2026-12-19 — Cover the full 540p poster chain
 
 Derive the RGB565 stride from the CMPR record size in ui_assets.c and

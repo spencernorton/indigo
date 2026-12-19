@@ -1,3 +1,4 @@
+#include <math.h>
 #include "ui_stage.h"
 
 #define UI_STAGE_SQUEEZE 0.75f
@@ -36,4 +37,14 @@ float UIStage_FrameX(float x)
 float UIStage_PixelWidth(void)
 {
 	return stageWide ? 1.0f / UI_STAGE_SQUEEZE : 1.0f;
+}
+
+void UIStage_Text540(float *x, float *y, bool settled, bool stroke)
+{
+	/* Wide stage x=0 is already aligned at column 90. Keep motion smooth. */
+	if(settled) {
+		*x = roundf(*x * (27.0f / 32.0f)) * (32.0f / 27.0f);
+		*y = roundf(*y * (9.0f / 8.0f)) * (8.0f / 9.0f);
+	}
+	if(stroke) *x += 32.0f / 27.0f;
 }

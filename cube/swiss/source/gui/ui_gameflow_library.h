@@ -7,6 +7,12 @@
 
 #include "ui_gameflow.h"
 
+/* Player counts refer to local players. Zero means all, five unknown. */
+bool UIGameflowLibrary_Players(const char *badges, unsigned players);
+unsigned char UIGameflowLibrary_Initial(const char *title);
+size_t UIGameflowLibrary_Jump(const unsigned char *initials, size_t count,
+	size_t selected, bool forward);
+
 /* The carousels' window: the selected card and four either side. Three show;
  * the fourth is there for a held stick, whose strip runs up to two cards
  * behind the selection. */

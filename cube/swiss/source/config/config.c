@@ -37,13 +37,13 @@
 //SMBUserName=user
 //SMBPassword=password
 //SMBShareName=nas
-//SMBHostIP=192.168.1.32
+//SMBHostIP=192.0.2.10
 //AutoCheats=Yes
 //InitNetwork=No
 //IGRType=Disabled
 //FTPUserName=user
 //FTPPassword=password
-//FTPHostIP=192.168.1.32
+//FTPHostIP=192.0.2.10
 //FTPPort=21
 //FTPUsePasv=No
 //!!Swiss Settings End!!
@@ -605,6 +605,7 @@ int config_update_global(bool checkConfigDevice) {
 	fprintf(fp, "AutoBoot=%s\r\n", swissSettings.autoBoot ? "Yes":"No");
 	fprintf(fp, "AutoCheats=%s\r\n", swissSettings.autoCheats ? "Yes":"No");
 	fprintf(fp, "InitNetwork=%s\r\n", swissSettings.initNetworkAtStart ? "Yes":"No");
+	fprintf(fp, "WIZnet W5500 Speed=%s\r\n", swissSettings.w5500Speed == 1 ? "16MHz" : swissSettings.w5500Speed == 2 ? "32MHz" : "Auto");
 	fprintf(fp, "IGRType=%s\r\n", igrTypeStr[swissSettings.igrType]);
 	fprintf(fp, "AVECompat=%s\r\n", aveCompatStr[swissSettings.aveCompat]);
 	fprintf(fp, "FileBrowserType=%s\r\n", fileBrowserTypeStr[swissSettings.fileBrowserType]);
@@ -1171,6 +1172,9 @@ void config_parse_legacy(char *configData, void (*progress_indicator)(char*, int
 				}
 				else if(!strcmp("AutoCheats", name)) {
 					swissSettings.autoCheats = !strcmp("Yes", value);
+				}
+				else if(!strcmp("WIZnet W5500 Speed", name)) {
+					swissSettings.w5500Speed = !strcmp(value, "16MHz") ? 1 : !strcmp(value, "32MHz") ? 2 : 0;
 				}
 				else if(!strcmp("InitNetwork", name)) {
 					swissSettings.initNetworkAtStart = !strcmp("Yes", value);
@@ -1741,6 +1745,9 @@ void config_parse_global(char *configData, bool settingsFile) {
 				else if(!strcmp("AutoCheats", name)) {
 					swissSettings.autoCheats = !strcmp("Yes", value);
 				}
+				else if(!strcmp("WIZnet W5500 Speed", name)) {
+					swissSettings.w5500Speed = !strcmp(value, "16MHz") ? 1 : !strcmp(value, "32MHz") ? 2 : 0;
+				}
 				else if(!strcmp("InitNetwork", name)) {
 					swissSettings.initNetworkAtStart = !strcmp("Yes", value);
 				}
@@ -2305,6 +2312,12 @@ void config_init_environ() {
 
 void config_update_environ() {
 	__env_lock(NULL);
+	/* The SDK samples the loader variable when bringing up the adapter.
+	 * Apply the saved override only on startup. Auto leaves the loader alone. */
+	static bool initial = true;
+	if(initial && swissSettings.w5500Speed)
+		setenv("W5500_SPEED_MHZ", swissSettings.w5500Speed == 1 ? "16" : "32", 1);
+	initial = false;
 	setenv("AVE", aveCompatStr[swissSettings.aveCompat], 1);
 	sprintf(txtbuffer, "LANG=%s.%s", sramLanguageEnvStr[swissSettings.sramLanguage], nl_langinfo(CODESET));
 	putenv(txtbuffer);

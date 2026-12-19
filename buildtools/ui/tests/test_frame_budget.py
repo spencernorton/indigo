@@ -174,8 +174,22 @@ def measure(renderer_source: str | None = None, driver_source: str | None = None
     return {row["scene"]: row for row in map(json.loads, output.splitlines())}
 
 
+def check_tiled_menu() -> None:
+    driver = "#define TEST_TILED_MENU 1\n" + (HERE / "frame_budget.c").read_text()
+    frames = measure(driver_source=driver)
+    for scene in ("library-grid-wide", "library-spotlight-wide", "jewel-case-wide", "box-cases-wide"):
+        assert frames[scene + "-prepass"]["vertices"] == 0, scene
+    for scene in ("home-library", "home-turning", "home-system"):
+        assert frames[scene + "-prepass"]["vertices"] > 4, scene
+        assert frames[scene]["copy_pixels"] > 0, scene
+    assert frames["jewel-case-wide"]["vertices"] == 23346
+    assert frames["jewel-case-moving"]["vertices"] <= 42964
+    print("540p: parked prepasses omitted, Home copies retained, moving hub budget held")
+
+
 def main() -> int:
     check_renderer_selection()
+    check_tiled_menu()
     measured = measure()
     if "--update" in sys.argv[1:]:
         BUDGET.write_text(json.dumps(measured, indent=1, sort_keys=True) + "\n",

@@ -17,6 +17,7 @@
 #define UI_MANUAL_MAX_PAGES 256u
 /* A page at full width is one texel a pixel of the 640 x 480 stage. */
 #define UI_MANUAL_WIDTH 640u
+#define UI_MANUAL_READ_ZOOM (32.0f / 27.0f)
 /* The tallest page: two pages (and their halves) stay under 1 MB. */
 #define UI_MANUAL_MAX_HEIGHT 1152u
 #define UI_MANUAL_FORMAT_I4 0u
@@ -141,5 +142,14 @@ typedef struct {
 	char message[64];	/* why there's no page: still reading, or damaged */
 	char hints[96];
 } uiManualView_t;
+
+/* The manual covers the entire screen. Each output buffer must have its
+ * own completed copy of a page before that buffer can be reused. */
+typedef struct {
+	const void *buffer[2];
+	uint32_t frame;
+} uiManualCache_t;
+bool UIManual_Reusable(uiManualCache_t *cache, uint32_t frame, unsigned index,
+	const void *buffer);
 
 #endif

@@ -125,6 +125,11 @@ python3 buildtools/ui/poster_pack.py --discs ~/discs --out discs.pak
 Pictures are cropped square from the center, and a clear background around
 the disc is fine. Copy `discs.pak` to `/swiss/ui/discs.pak` on the card.
 
+For sharper artwork in 540p60, use original images at least 224×224
+and add `--disc-size 224` to that command. Smaller originals are rejected.
+Keep your own pack backed up. **Small** leaves it alone, while **All**
+can replace it with the standard disc pack.
+
 ## Game descriptions
 
 Spotlight shows a few sentences about the selected game beside its still.

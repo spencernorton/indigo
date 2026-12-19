@@ -425,7 +425,7 @@ IO = ("CardArt_Poll(", "artLoad(", "->readFile(", "->writeFile(", "->readDir(",
 # Browser drops them on opening and after each box, but keeps those made
 # while a folder is read (audit_files_contract.py checks both).
 CLEARED_BY_CALLER = {"inputNext", "renderFileList"}
-LATCHED = {"showPrograms", "renderFileCarousel", "manage_file_ex", "verify_game",
+LATCHED = {"libraryManualIds", "showPrograms", "renderFileCarousel", "manage_file_ex", "verify_game",
            "inputNext", "renderFileList"}
 CLEAR = re.compile(r"\(void\)padsButtonsTaken\((\w+)\);")
 TAKE = re.compile(r"(?<!\(void\))padsButtonsTaken\((\w+)\)")
@@ -504,9 +504,12 @@ for path, function, start, body, direct, code in wait_sites(WAITERS):
     take = TAKE.search(code, body)
     wait_mutants.append((f"{path.name} {function} reads only held buttons", path,
                          text[:take.start()] + "0u" + text[take.end():]))
+    # Insert inside the body even when a space separates ')' and '{'.
+    first = body + len(code[body:]) - len(code[body:].lstrip())
+    assert code[first] == "{", f"{function} needs a braced I/O loop"
     wait_mutants.append((f"{path.name} {function} drops presses made during it", path,
-                         text[:body + 1] + f"(void)padsButtonsTaken({take.group(1)});" +
-                         text[body + 1:]))
+                         text[:first + 1] + f"(void)padsButtonsTaken({take.group(1)});" +
+                         text[first + 1:]))
     if function not in CLEARED_BY_CALLER:
         clear = list(CLEAR.finditer(code, 0, start))[-1]
         wait_mutants.append((f"{path.name} {function} keeps the presses from before", path,

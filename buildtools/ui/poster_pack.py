@@ -82,6 +82,7 @@ POSTER = Shape("posters", (CANVAS_W, CANVAS_H), (CONTENT_W, CONTENT_H),
                MIP_LEVELS, POSTER_BYTES)
 STILL = Shape("stills", (320, 240), (320, 240), 1, 320 * 240 // 2)
 DISC = Shape("discs", (160, 160), (160, 160), 1, 160 * 160 // 2)
+DISC224 = Shape("discs", (224, 224), (224, 224), 1, 224 * 224 // 2)
 SHAPES = {shape.kind: shape for shape in (POSTER, STILL, DISC)}
 # What shows through a disc picture's clear parts once it is CMPR: a grey near
 # the bare disc's silver, so a clear edge pixel never prints black.
@@ -277,7 +278,7 @@ def prepare_images(records, art_root, staging, shape=POSTER):
             im.load()
         except (UnidentifiedImageError, OSError) as e:
             raise PackError(f"{gid}: corrupt source image {src}: {e}")
-        if shape is DISC:
+        if shape.kind == "discs":
             rgba = im.convert("RGBA")
             im = Image.alpha_composite(Image.new("RGBA", rgba.size, DISC_BACKDROP + (255,)), rgba)
         im = im.convert("RGB")
@@ -449,6 +450,7 @@ def write_provenance(records, out_path, resolver, shape=POSTER):
     doc = {
         "pack": os.path.basename(out_path),
         "kind": shape.kind,
+        "canvas": [shape.canvas_w, shape.canvas_h],
         "format_version": VERSION,
         "toolchain": toolchain_info(resolver),
         "records": [
@@ -470,9 +472,12 @@ def write_provenance(records, out_path, resolver, shape=POSTER):
         f.write("\n")
 
 
-def generate(manifest_path, out_path, art_root=None, gxtexconv=None, staging=None):
+def generate(manifest_path, out_path, art_root=None, gxtexconv=None, staging=None, disc_size=None):
     """Full pipeline. Returns the pak bytes (also written to out_path)."""
     records, shape = read_manifest(manifest_path)
+    if disc_size is not None:
+        _require(shape is DISC and disc_size in (160, 224), "disc size requires disc artwork")
+        shape = DISC224 if disc_size == 224 else DISC
     art_root = art_root or os.path.dirname(os.path.abspath(manifest_path))
     resolver = resolve_gxtexconv(gxtexconv)
     own_staging = staging is None
@@ -502,6 +507,8 @@ def main(argv=None):
                                          "by game ID, for stills.pak")
     source.add_argument("--discs", help="folder of disc pictures named by game "
                                         "ID, for discs.pak")
+    ap.add_argument("--disc-size", type=int, choices=(160, 224),
+                    help="disc art edge in pixels (default 160, larger originals required for 224)")
     ap.add_argument("--out", required=True)
     ap.add_argument("--art-root", help="base dir for manifest source paths "
                                        "(default: manifest's directory)")
@@ -524,10 +531,10 @@ def main(argv=None):
                 with open(manifest_path, "w", encoding="utf-8") as f:
                     json.dump(manifest, f)
                 pack = generate(manifest_path, args.out, folder,
-                                args.gxtexconv, args.staging)
+                                args.gxtexconv, args.staging, args.disc_size)
         else:
             pack = generate(args.manifest, args.out, args.art_root,
-                            args.gxtexconv, args.staging)
+                            args.gxtexconv, args.staging, args.disc_size)
     except PackError as e:
         print(f"poster_pack: error: {e}", file=sys.stderr)
         return 2

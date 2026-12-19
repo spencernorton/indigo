@@ -213,6 +213,7 @@ static int alignedCount;
 static bool rejectArena;
 #ifdef UI_ASSETS_HOST_REQUIRE_SYNC
 static bool active540;
+static char (*moveOnAllocation)[8];
 bool UI540_Active(void) { return active540; }
 #endif
 
@@ -220,6 +221,12 @@ void *uiAssetsHostAllocAligned32(u32 size) {
 	void *p = NULL;
 	assertUnlockedHeap("aligned allocation");
 	if (rejectArena) return NULL;
+#ifdef UI_ASSETS_HOST_REQUIRE_SYNC
+	if (moveOnAllocation) {
+		UIAssets_RequestWindow(moveOnAllocation, UI_ASSETS_SLOTS, 20);
+		moveOnAllocation = NULL;
+	}
+#endif
 	if (allocsFrozen) {
 		fprintf(stderr, "FAIL [%s] aligned allocation outside Init\n",
 		        currentTest);
@@ -251,7 +258,7 @@ void uiAssetsHostFlush(void *ptr, u32 len) {
 		failures++;
 	}
 	if (len != UI_ASSETS_POSTER_BYTES && len != UI_STILLS_BYTES &&
-	    len != UI_DISCS_BYTES && len != 174592u) {
+	    len != UI_DISCS_BYTES && len != 174592u && len != 25088u && len != 100352u) {
 		fprintf(stderr, "FAIL [%s] flush of %u bytes\n", currentTest,
 		        (unsigned)len);
 		failures++;
@@ -1107,6 +1114,10 @@ static void test_enhanced_poster_pool(void) {
 		UIAssets_Poll();
 		CHECK(UIAssets_Query(ids[i], 6, false, &h) == UI_POSTER_EXACT);
 		GXTexObj *tex = UIAssets_Peek(h);
+		if (i >= UI_ASSETS_WINDOW) {
+			CHECK(tex && tex->format == 14);
+			continue;
+		}
 		CHECK(tex && tex->format == 4 && tex->maxlod == 4);
 		if (!tex) break;
 		CHECK(lastFlushBytes == bytes && lastFlush == tex->data);
@@ -1118,8 +1129,39 @@ static void test_enhanced_poster_pool(void) {
 		CHECK(crc32(0, first, bytes) == firstCrc);
 	}
 	CHECK(!UIAssets_Poll());
-	CHECK(UIAssets_MemoryFootprint() == base + UI_ASSETS_SLOTS * bytes);
+	CHECK(UIAssets_MemoryFootprint() == base + UI_ASSETS_WINDOW * bytes);
+	/* Move only the enhancement window. The original CMPR textures stay
+	 * available, even while the released RGB565 slots are quarantined. */
+	int prior = flushCalls;
+	UIAssets_RequestWindow(ids, UI_ASSETS_SLOTS, 20);
+	CHECK(UIAssets_Poll() && flushCalls == prior);
+	CHECK(UIAssets_Query(ids[0], 6, false, &h) == UI_POSTER_EXACT);
+	CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == 14);
+	CHECK(crc32(0, first, bytes) == firstCrc);
+	pollAll();
+	CHECK(!UIAssets_Poll() && flushCalls == prior + UI_ASSETS_WINDOW);
+	for (int i = 0; i < UI_ASSETS_SLOTS; i++) {
+		CHECK(UIAssets_Query(ids[i], 6, false, &h) == UI_POSTER_EXACT);
+		CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == (i >= 16 ? 4 : 14));
+	}
 	CHECK(UIAssets_MemoryFootprint() == liveBytes);
+	UIAssets_CancelForDeviceChange();
+	CHECK(UIAssets_DisposeAfterVideoStop() == UI_ASSETS_OK);
+	CHECK(liveBytes == 0);
+
+	/* Force the very first slot to lose its RGB565 owner in the middle
+	 * of its unlocked allocation. It must publish only the CMPR record. */
+	src = memSource(pack, len);
+	CHECK(UIAssets_Init(&src, &testSync) == UI_ASSETS_OK);
+	UIAssets_RequestWindow(ids, UI_ASSETS_SLOTS, 0);
+	moveOnAllocation = ids;
+	UIAssets_Poll();
+	CHECK(!moveOnAllocation);
+	CHECK(UIAssets_Query(ids[0], 6, false, &h) == UI_POSTER_EXACT);
+	CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == 14);
+	pollAll();
+	CHECK(UIAssets_Query(ids[20], 6, false, &h) == UI_POSTER_EXACT);
+	CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == 4);
 	UIAssets_CancelForDeviceChange();
 	CHECK(UIAssets_DisposeAfterVideoStop() == UI_ASSETS_OK);
 	CHECK(liveBytes == 0);
@@ -2081,6 +2123,32 @@ static void test_stills_and_posters_refuse_each_other(void) {
 
 /* ---- discs (discs.pak): the third cache ---- */
 
+static void test_disc_sizes(void) {
+	const packShape_t large = {25088, 224, 224, 224, 224, 1};
+	char ids[1][8] = {"GALE01"};
+	for (int i = 0; i < 3; i++) {
+		const packShape_t *shape = i == 1 ? &large : &DISC_SHAPE;
+		size_t len;
+		u8 *pack = buildShapedPack(BASIC, 3, &len, 0, shape);
+		uiAssetsSource_t src = memSource(pack, len);
+		uiPosterHandle_t h;
+		CHECK(UIDiscs_Init(&src, &testSync) == UI_ASSETS_OK);
+		UIDiscs_RequestWindow(ids, 1, 0);
+		fakeNowValue += UI_ASSETS_EVICT_QUARANTINE_MS + 1;
+#ifdef UI_ASSETS_HOST_REQUIRE_SYNC
+		active540 = i == 1;
+#endif
+		CHECK(!UIDiscs_Poll());
+		CHECK(UIDiscs_Query(ids[0], 6, false, &h) == UI_POSTER_EXACT);
+		GXTexObj *tex = UIDiscs_Peek(h);
+		CHECK(tex && tex->width == (i == 1 ? 224 : 160) && tex->height == tex->width);
+		CHECK(UIDiscs_MemoryFootprint() == liveBytes);
+		UIDiscs_CancelForDeviceChange();
+		CHECK(UIDiscs_Peek(h) == NULL);
+		free(pack);
+	}
+}
+
 /* A disc is one 160x160 CMPR texture with no mip chain, byte for byte as the
  * pack holds it, in a cache of its own of three slots. */
 static void test_discs_load_one_texture_each(void) {
@@ -2545,6 +2613,7 @@ int main(int argc, char **argv) {
 	RUN(test_stills_payload_corrupt);
 	RUN(test_stills_independent_of_posters);
 	RUN(test_stills_memory_budget);
+	RUN(test_disc_sizes);
 	RUN(test_discs_load_one_texture_each);
 	RUN(test_discs_refuse_the_other_packs);
 	RUN(test_visible_packs_share_one_read_and_pause_hidden);

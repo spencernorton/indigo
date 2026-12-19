@@ -204,6 +204,32 @@ bool UIContent_Next(ui_content_list_t *list, ui_content_file_t *file)
 	return false;
 }
 
+bool UIContent_InChoice(const ui_content_file_t *file, ui_content_choice_t choice)
+{
+	if(!file) return false;
+	bool stills = !strcmp(file->path, "swiss/ui/stills.pak");
+	bool discs = !strcmp(file->path, "swiss/ui/discs.pak");
+	switch(choice) {
+		case UI_CONTENT_SMALL: return !stills && !discs;
+		case UI_CONTENT_ALL: return true;
+		case UI_CONTENT_STILLS_ONLY: return stills;
+		case UI_CONTENT_DISCS_ONLY: return discs;
+	}
+	return false;
+}
+
+bool UIContent_AddId(char (*ids)[7], size_t *count, size_t capacity, const char *id)
+{
+	for(size_t i = 0; i < 6; i++)
+		if(!isIdLetter(id[i])) return true;
+	if(id[6]) return true;
+	for(size_t i = 0; i < *count; i++)
+		if(!memcmp(ids[i], id, 6)) return true;
+	if(*count >= capacity) return false;
+	memcpy(ids[(*count)++], id, 7);
+	return true;
+}
+
 bool UIContent_Wanted(const ui_content_file_t *file,
 	const char (*gameIds)[7], size_t count)
 {

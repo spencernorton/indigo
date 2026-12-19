@@ -185,8 +185,9 @@ static void _SetupRasterColor(void) { CHECK(!active); }
 static void UIColor_Apply(u8 *r, u8 *g, u8 *b) { (void)r; (void)g; (void)b; }
 static void GX_SetNumTevStages(int n) { CHECK(!active); (void)n; }
 static void GX_SetBlendMode(int a, int b, int c, int d) { CHECK(!active); (void)a; (void)b; (void)c; (void)d; }
-static void GX_InvalidateTexAll(void) { CHECK(!active); }
-static void GX_LoadTexObj(GXTexObj *texture, int map) { CHECK(!active); (void)map; fprintf(out, "X %s\n", (const char *)texture->data); }
+static unsigned invalidations, bindings;
+static void GX_InvalidateTexAll(void) { CHECK(!active); invalidations++; }
+static void GX_LoadTexObj(GXTexObj *texture, int map) { CHECK(!active); bindings++; (void)map; fprintf(out, "X %s\n", (const char *)texture->data); }
 static void GX_Begin(int primitive, int format, int count)
 {
 	CHECK(!active && format == GX_VTXFMT0 && count > 0 && (primitive == GX_QUADS ?
@@ -566,7 +567,11 @@ int main(void)
 				animDelta = dt; animSeconds += dt;
 				clockMs += (u32)(dt * 1000.0f + 0.5f);
 				fprintf(out, "F\n");
+				invalidations = bindings = 0;
 				_DrawGameflow(&event);
+#if LAYOUTS
+				CHECK(invalidations <= 1 && (!bindings || invalidations == 1));
+#endif
 			}
 		}
 		else { fprintf(stderr, "bad command: %s", line); return 64; }
@@ -750,7 +755,7 @@ class GameflowGxStream(unittest.TestCase):
         now = self.run_script(HORIZONTAL)
         before = self.run_script(HORIZONTAL, self.base)
         self.assertGreater(len(frames(now)), 600)
-        new_hint = "H 320 428 0.460 1 {} D-PAD  BROWSE   A  OPEN   Y  SETTINGS   X  BACK   B  HOME"
+        new_hint = "H 320 428 0.460 1 {} D-PAD  BROWSE   A  OPEN   Y  SETTINGS   START  HOLD TO FIND   B  HOME"
         old_hint = "H 320 428 0.460 1 {} D-PAD  BROWSE   A  OPEN   X  BACK   B  HOME"
         hints = 0
         for number, (a, b) in enumerate(zip(frames(now), frames(before))):
@@ -846,7 +851,7 @@ class GameflowGxStream(unittest.TestCase):
                 self.assertTrue(any(l.startswith(heading) and l.endswith(" RACING / CLASSICS")
                                     for l in last.split("\n")), heading)
                 self.assertNotIn("GAME LIBRARY", last)
-                self.assertIn("D-PAD  BROWSE   A  OPEN   Y  SETTINGS   B  BACK", last)
+                self.assertIn("D-PAD  BROWSE   A  OPEN   Y  SETTINGS   START  HOLD TO FIND   B  BACK", last)
                 self.assertNotIn("B  HOME", last)
         # Selected: card 2 in the carousel shows FOLDER OF\x85 over FOLDER.
         shown = texts(last_frame("O 0 12 2\nN 40 0.0167\n"))

@@ -324,6 +324,17 @@ static void testPlace(void)
 	uiManualPage_t shortPage = {0u, 640u, 300u};
 	uiManualRect_t r;
 
+	uiManualCache_t cache = {0};
+	CHECK(!UIManual_Reusable(&cache, 1, 0, &tall));
+	CHECK(!UIManual_Reusable(&cache, 2, 1, &narrow));
+	CHECK(UIManual_Reusable(&cache, 3, 0, &tall));
+	CHECK(UIManual_Reusable(&cache, 4, 1, &narrow));
+	CHECK(!UIManual_Reusable(&cache, 5, 0, &shortPage));
+	CHECK(!UIManual_Reusable(&cache, 7, 1, &narrow)); /* overlay */
+	CHECK(!UIManual_Reusable(&cache, 8, 0, &shortPage));
+	memset(&cache, 0, sizeof(cache)); /* page or scroll changed */
+	CHECK(!UIManual_Reusable(&cache, 9, 1, &narrow));
+
 	/* Full width: one texel a pixel, from the page's top; the page's bottom
 	 * stops at the bar. */
 	CHECK(UIManual_MaxScroll(&tall, 1.0f) == 1100u - (480u - UI_MANUAL_BAR));
@@ -337,6 +348,12 @@ static void testPlace(void)
 	CHECK(UIManual_MaxScroll(&shortPage, 1.0f) == 0u);
 	r = UIManual_Place(&shortPage, false, 40u, 1.0f);
 	CHECK(r.y == 75.0f);
+	r = UIManual_Place(&tall, false, 9999u, UI_MANUAL_READ_ZOOM);
+	CHECK(r.x * 27 / 32 + 90 > 39.999f && r.x * 27 / 32 + 90 < 40.001f);
+	CHECK(r.width * 27 / 32 > 639.999f && r.width * 27 / 32 < 640.001f);
+	CHECK(r.y + r.height <= 450.0f && r.y + r.height > 449.0f);
+	r = UIManual_Place(&narrow, false, 0, UI_MANUAL_READ_ZOOM);
+	CHECK(r.x * 27 / 32 + 90 > 52.999f && r.x * 27 / 32 + 90 < 53.001f);
 	/* Filling a 16:9 screen: 4/3 bigger, more to scroll. */
 	CHECK(UIManual_MaxScroll(&tall, 4.0f / 3.0f) == 1017u);
 	r = UIManual_Place(&tall, false, 0u, 4.0f / 3.0f);
