@@ -4,8 +4,8 @@
  * Builds ui_assets.c with -DUI_ASSETS_HOST_BUILD (GX stubbed, allocation
  * counted, clock injected) and drives it against in-memory packs built by
  * the same layout rules as buildtools/ui/poster_pack.py. Poster payloads
- * are deterministic per-ID noise: the runtime never decodes CMPR, so tests
- * only need byte-exact transport, not real textures. One optional argv[1]
+ * are deterministic per-ID noise. The target policy variant also runs the
+ * five-level CMPR to RGB565 conversion. One optional argv[1]
  * points at a real generator-produced .pak for an end-to-end pass.
  *
  * Usage: ./test_ui_assets [real-pack.pak [real-stills.pak]]
@@ -210,9 +210,16 @@ static void *alignedBlocks[16];
 static long alignedSizes[16];
 static int alignedCount;
 
+static bool rejectArena;
+#ifdef UI_ASSETS_HOST_REQUIRE_SYNC
+static bool active540;
+bool UI540_Active(void) { return active540; }
+#endif
+
 void *uiAssetsHostAllocAligned32(u32 size) {
 	void *p = NULL;
 	assertUnlockedHeap("aligned allocation");
+	if (rejectArena) return NULL;
 	if (allocsFrozen) {
 		fprintf(stderr, "FAIL [%s] aligned allocation outside Init\n",
 		        currentTest);
@@ -231,17 +238,20 @@ void *uiAssetsHostAllocAligned32(u32 size) {
 	return p;
 }
 
+static void *lastFlush;
+static u32 lastFlushBytes;
 static int flushCalls;
 
 void uiAssetsHostFlush(void *ptr, u32 len) {
-	(void)ptr;
+	lastFlush = ptr;
+	lastFlushBytes = len;
 	if (lockDepth != 0) {
 		fprintf(stderr, "FAIL [%s] DCFlushRange inside the critical "
 		        "section\n", currentTest);
 		failures++;
 	}
 	if (len != UI_ASSETS_POSTER_BYTES && len != UI_STILLS_BYTES &&
-	    len != UI_DISCS_BYTES) {
+	    len != UI_DISCS_BYTES && len != 174592u) {
 		fprintf(stderr, "FAIL [%s] flush of %u bytes\n", currentTest,
 		        (unsigned)len);
 		failures++;
@@ -1076,6 +1086,59 @@ static void test_stale_handle_after_eviction(void) {
 	free(pack);
 	free(recs);
 }
+
+#ifdef UI_ASSETS_HOST_REQUIRE_SYNC
+static void test_enhanced_poster_pool(void) {
+	const u32 bytes = 174592u;
+	testRec_t *recs = makeRecs(UI_ASSETS_SLOTS);
+	size_t len;
+	u8 *pack = buildPack(recs, UI_ASSETS_SLOTS, &len, 0);
+	uiAssetsSource_t src = memSource(pack, len);
+	char ids[UI_ASSETS_SLOTS][8];
+	uiPosterHandle_t h;
+	u8 *first = NULL;
+	u32 firstCrc = 0;
+	for (int i = 0; i < UI_ASSETS_SLOTS; i++) nthId(ids[i], i);
+	CHECK(UIAssets_Init(&src, &testSync) == UI_ASSETS_OK);
+	u32 base = UIAssets_MemoryFootprint();
+	active540 = true;
+	UIAssets_RequestWindow(ids, UI_ASSETS_SLOTS, 0);
+	for (int i = 0; i < UI_ASSETS_SLOTS; i++) {
+		UIAssets_Poll();
+		CHECK(UIAssets_Query(ids[i], 6, false, &h) == UI_POSTER_EXACT);
+		GXTexObj *tex = UIAssets_Peek(h);
+		CHECK(tex && tex->format == 4 && tex->maxlod == 4);
+		if (!tex) break;
+		CHECK(lastFlushBytes == bytes && lastFlush == tex->data);
+		if (!i) {
+			first = tex->data;
+			firstCrc = crc32(0, first, bytes);
+		}
+		CHECK(tex->data == first + i * bytes);
+		CHECK(crc32(0, first, bytes) == firstCrc);
+	}
+	CHECK(!UIAssets_Poll());
+	CHECK(UIAssets_MemoryFootprint() == base + UI_ASSETS_SLOTS * bytes);
+	CHECK(UIAssets_MemoryFootprint() == liveBytes);
+	UIAssets_CancelForDeviceChange();
+	CHECK(UIAssets_DisposeAfterVideoStop() == UI_ASSETS_OK);
+	CHECK(liveBytes == 0);
+
+	src = memSource(pack, len);
+	CHECK(UIAssets_Init(&src, &testSync) == UI_ASSETS_OK);
+	requestOne(ids[0]);
+	rejectArena = true;
+	pollAll();
+	rejectArena = false;
+	CHECK(!UIAssets_Poll());
+	CHECK(UIAssets_Query(ids[0], 6, false, &h) == UI_POSTER_EXACT);
+	CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == 14);
+	CHECK(UIAssets_MemoryFootprint() == base);
+	active540 = false;
+	free(pack);
+	free(recs);
+}
+#endif
 
 /* The Grid layout asks for its whole window nearest first (selected 0), and
  * a carousel afterwards finds its nine resident: none is read again, and
@@ -2447,6 +2510,9 @@ int main(int argc, char **argv) {
 	RUN(test_window_retention_oldest_first);
 	RUN(test_max_records_boundary);
 	RUN(test_stale_handle_after_eviction);
+#ifdef UI_ASSETS_HOST_REQUIRE_SYNC
+	RUN(test_enhanced_poster_pool);
+#endif
 	RUN(test_grid_window_then_carousel);
 	RUN(test_ready_age);
 	RUN(test_cancel_for_device_change);

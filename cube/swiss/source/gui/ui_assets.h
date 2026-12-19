@@ -289,7 +289,7 @@ void UIAssets_CancelForDeviceChange(void);
 s32 UIAssets_DisposeAfterVideoStop(void);
 
 /* Menu thread only, lock NOT held; do not call concurrently with mutation.
- * Total bytes held (arena + index copy); 0 before Init/after disposal. */
+ * Total bytes held (compressed and optional RGB565 arenas + index copy); 0 before Init/after disposal. */
 u32 UIAssets_MemoryFootprint(void);
 
 /*

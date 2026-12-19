@@ -1,3 +1,10 @@
+## 2026-12-19 — Cover the full 540p poster chain
+
+Derive the RGB565 stride from the CMPR record size in ui_assets.c and
+include the optional arena in the footprint. Exercise the target converter
+in the synchronized host suite, including the last slot, allocation failure
+and disposal. The existing three-level pixel comparison remains unchanged.
+
 ## 2026-12-10 — Sync Swiss through 2ff1dcc9 and update the SDK to libogc2 r2515
 
 Record `v3.1.0` `main` ancestry on `beta` and bring Indigo's upstream Swiss

@@ -38,6 +38,10 @@
 #ifdef UI_ASSETS_HOST_BUILD
 
 /* GX constants mirrored from libogc for the host build. */
+#ifdef UI_ASSETS_HOST_REQUIRE_SYNC
+#define GX_TF_RGB565 4
+extern bool UI540_Active(void);
+#endif
 #define GX_TF_CMPR 14
 #define GX_CLAMP 0
 #define GX_FALSE 0
@@ -97,6 +101,10 @@ static void DCFlushRange(void *ptr, u32 len) {
 #define UIA_ALLOC(size) malloc(size)
 #define UIA_FREE(ptr) free(ptr)
 
+#endif
+
+#if !defined(UI_ASSETS_HOST_BUILD) || defined(UI_ASSETS_HOST_REQUIRE_SYNC)
+#define UI_ASSETS_TARGET_PATH
 #endif
 
 /* Pack layout constants (mirrors buildtools/ui/poster_pack.py). */
@@ -166,7 +174,7 @@ typedef struct {
 	uiAssetsSync_t sync;
 	u32 (*nowMs)(void);
 	u8 *arena;         /* slotCount * recordBytes, 32-aligned */
-	u8 *srArena;       /* slotCount * srBytes, 32-aligned (target 2x RGB565 SR) */
+	u8 *srArena;       /* slotCount * srBytes, 32-aligned (native RGB565) */
 	bool srAllocFailed;
 	u8 *index;         /* recordCount * PAK_RECORD_SIZE raw big-endian records */
 	u32 recordCount;
@@ -177,7 +185,12 @@ typedef struct {
 	uiAssetSlot_t slots[UI_ASSETS_SLOTS];
 } uiAssetsCache_t;
 
-#define UI_POSTER_SR_BYTES ((256 * 256 + 128 * 128 + 64 * 64 + 32 * 32) * 2)
+/* Each aligned CMPR level holds two texels per byte. The same complete
+ * chain in RGB565 uses two bytes per texel, including the 16 x 16 tail. */
+#define UI_POSTER_SR_BYTES (UI_ASSETS_POSTER_BYTES * 4u)
+_Static_assert(UI_ASSETS_MIP_LEVELS == 5 &&
+               UI_POSTER_SR_BYTES == 2u * (256*256 + 128*128 + 64*64 + 32*32 + 16*16),
+               "poster storage must cover every mip level");
 #define UI_STILLS_SR_BYTES (320 * 240 * 2)
 #define UI_DISCS_SR_BYTES  (160 * 160 * 2)
 
@@ -233,7 +246,7 @@ static s32 validateSync(const uiAssetsCache_t *c, const uiAssetsSync_t *sync,
 		*requested = *sync;
 	if ((requested->lock == NULL) != (requested->unlock == NULL))
 		return UI_ASSETS_ERR_STATE;
-#if !defined(UI_ASSETS_HOST_BUILD) || defined(UI_ASSETS_HOST_REQUIRE_SYNC)
+#ifdef UI_ASSETS_TARGET_PATH
 	if (!requested->lock)
 		return UI_ASSETS_ERR_STATE;
 #endif
@@ -267,7 +280,7 @@ static bool idCharsValid(const char *id) {
 	return true;
 }
 
-#ifndef UI_ASSETS_HOST_BUILD
+#ifdef UI_ASSETS_TARGET_PATH
 #define SR_MAX_SRC_W 320
 #define SR_MAX_SRC_H 256
 static u8 srCleanRgb[SR_MAX_SRC_W * SR_MAX_SRC_H * 3];
@@ -433,6 +446,9 @@ static void buildSuperResTexture(const uiAssetsShape_t *shape, const u8 *cmpr, u
 	DCFlushRange(srDst, shape->srBytes);
 }
 
+#endif
+
+#ifndef UI_ASSETS_HOST_BUILD
 static u32 defaultNowMs(void) {
 	return (u32)ticks_to_millisecs(SYS_GetSystemTime());
 }
@@ -881,7 +897,7 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 			if (!slot || candidate->distance < slot->distance) slot = candidate;
 		}
 		if (!slot) {
-#ifndef UI_ASSETS_HOST_BUILD
+#ifdef UI_ASSETS_TARGET_PATH
 			bool wantSr = UI540_Active() && shape->srBytes > 0 && !c->srAllocFailed;
 			uiAssetSlot_t *srSlot = NULL;
 			if (wantSr) {
@@ -968,7 +984,7 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 		crc = crc32(job.crc, job.data + job.readBytes, take);
 		if (finished) loadOk = crc == job.expectedCrc;
 	}
-#ifndef UI_ASSETS_HOST_BUILD
+#ifdef UI_ASSETS_TARGET_PATH
 	bool use540pSr = UI540_Active() && shape->srBytes > 0 && !c->srAllocFailed;
 	if (use540pSr && !c->srArena) {
 		u8 *allocatedSr = UIA_ALLOC_ALIGNED32((u32)shape->slotCount * shape->srBytes);
@@ -988,7 +1004,7 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 #endif
 	if (loadOk && finished) {
 		DCFlushRange(job.data, shape->recordBytes);
-#ifndef UI_ASSETS_HOST_BUILD
+#ifdef UI_ASSETS_TARGET_PATH
 		if (use540pSr && c->slots[job.slotIdx].srData)
 			buildSuperResTexture(shape, job.data, c->slots[job.slotIdx].srData);
 #endif
@@ -999,7 +1015,7 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 	if (c->packOpen && c->loading.active && slot->state == SLOT_LOADING &&
 	    slot->generation == job.generation && slot->recordPos == job.recordPos) {
 		if (loadOk && finished) {
-#ifndef UI_ASSETS_HOST_BUILD
+#ifdef UI_ASSETS_TARGET_PATH
 			if (use540pSr && slot->srData) {
 				bool srMip = shape->srMipLevels > 1;
 				GX_InitTexObj(&slot->tex, slot->srData, shape->srW,
@@ -1184,6 +1200,8 @@ static u32 cacheFootprint(const uiAssetsCache_t *c) {
 	u32 total = 0;
 	if (c->arenaReady)
 		total += (u32)c->shape->slotCount * c->shape->recordBytes;
+	if (c->srArena)
+		total += (u32)c->shape->slotCount * c->shape->srBytes;
 	if (c->index)
 		total += c->recordCount * PAK_RECORD_SIZE;
 	return total;
@@ -1251,13 +1269,13 @@ static bool cachePending(uiAssetsCache_t *c)
 
 	syncLock(c);
 	if(c->packOpen && c->arenaReady) {
-#ifndef UI_ASSETS_HOST_BUILD
+#ifdef UI_ASSETS_TARGET_PATH
 		bool wantSr = UI540_Active() && c->shape->srBytes > 0 && !c->srAllocFailed;
 #endif
 		pending = c->loading.active;
 		for(int i = 0; i < c->shape->slotCount && !pending; i++) {
 			pending = c->slots[i].state == SLOT_PENDING;
-#ifndef UI_ASSETS_HOST_BUILD
+#ifdef UI_ASSETS_TARGET_PATH
 			if(!pending && wantSr && c->slots[i].state == SLOT_READY && !c->slots[i].srBuilt)
 				pending = true;
 #endif
