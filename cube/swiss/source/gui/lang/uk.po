@@ -222,12 +222,12 @@ msgid "D-PAD  BROWSE   A  OPEN   X  BACK   B  HOME"
 msgstr "D-PAD  ГОРТАТИ   A  ВІДКРИТИ   X  НАЗАД   B  ГОЛОВНА"
 
 #: cube/swiss/source/gui/FrameBufferMagic.c:4448
-msgid "D-PAD  BROWSE   A  OPEN   Y  SETTINGS   HOLD START  FIND   B  BACK"
-msgstr "D-PAD  ГОРТАТИ   A  ВІДКРИТИ   Y  ОПЦІЇ   ТРИМАЙ START  ПОШУК   B  НАЗАД"
+msgid "D-PAD  BROWSE   A  OPEN   Y  SETTINGS   START  HOLD TO FIND   B  BACK"
+msgstr "D-PAD  ГОРТАТИ   A  ВІДКРИТИ   Y  ОПЦІЇ   START  ТРИМАТИ ДЛЯ ПОШУКУ   B  НАЗАД"
 
 #: cube/swiss/source/gui/FrameBufferMagic.c:4449
-msgid "D-PAD  BROWSE   A  OPEN   Y  SETTINGS   HOLD START  FIND   B  HOME"
-msgstr "D-PAD  ГОРТАТИ   A  ВІДКРИТИ   Y  ОПЦІЇ   ТРИМАЙ START  ПОШУК   B  ГОЛОВНА"
+msgid "D-PAD  BROWSE   A  OPEN   Y  SETTINGS   START  HOLD TO FIND   B  HOME"
+msgstr "D-PAD  ГОРТАТИ   A  ВІДКРИТИ   Y  ОПЦІЇ   START  ТРИМАТИ ДЛЯ ПОШУКУ   B  ГОЛОВНА"
 
 #: cube/swiss/source/gui/FrameBufferMagic.c:4645 cube/swiss/source/gui/ui_home.c:742
 msgid "RESTART INDIGO?"
@@ -6661,3 +6661,115 @@ msgstr "Автоматичний годинник"
 #: cube/swiss/source/gui/ui_settings_layout.c
 msgid "Choose the time zone and time server."
 msgstr "Виберіть часовий пояс і сервер часу."
+
+#: cube/swiss/source/gui/FrameBufferMagic.c:4671
+msgid "HOLD TO FIND"
+msgstr "ТРИМАТИ ДЛЯ ПОШУКУ"
+
+#: cube/swiss/source/swiss.c:5042
+msgid "All games"
+msgstr "Усі ігри"
+
+#: cube/swiss/source/swiss.c:5042
+msgid "1 player"
+msgstr "1 гравець"
+
+#: cube/swiss/source/swiss.c:5042
+msgid "2 players"
+msgstr "2 гравці"
+
+#: cube/swiss/source/swiss.c:5042
+msgid "3 players"
+msgstr "3 гравці"
+
+#: cube/swiss/source/swiss.c:5042
+msgid "4 players"
+msgstr "4 гравці"
+
+#: cube/swiss/source/swiss.c:5042
+msgid "Players unknown"
+msgstr "Кількість невідома"
+
+#: cube/swiss/source/swiss.c:5099
+msgid "Find    <  %s  >\n%s\nA  APPLY    B  CANCEL"
+msgstr "Пошук    <  %s  >\n%s\nA  ВИБРАТИ    B  СКАСУВАТИ"
+
+#: cube/swiss/source/swiss.c:5100
+msgid "LEFT/RIGHT  PLAYERS    L/R  TITLE"
+msgstr "ЛІВОРУЧ/ПРАВОРУЧ  ГРАВЦІ    L/R  НАЗВА"
+
+#: cube/swiss/source/swiss.c:5140
+msgid "No matches. Try All games."
+msgstr "Збігів немає. Перегляньте всі ігри."
+
+#: cube/swiss/source/swiss.c:5124
+msgid "Not enough memory."
+msgstr "Недостатньо пам'яті."
+
+#: cube/swiss/source/swiss.c:5125
+msgid "Checking player counts   B  CANCEL"
+msgstr "Перевірка кількості гравців   B  СКАСУВАТИ"
+
+#: cube/swiss/source/gui/manual.c:34
+msgid "ENDS"
+msgstr "КРАЇ"
+
+#: cube/swiss/source/gui/manual.c:34
+msgid "ZOOM"
+msgstr "ЗБІЛЬШИТИ"
+
+#: cube/swiss/source/gui/manual.c:36
+msgid "RESET"
+msgstr "СКИНУТИ"
+
+#: cube/swiss/source/gui/manual.c:34
+msgid "WHOLE"
+msgstr "УСЯ СТОРІНКА"
+
+#: cube/swiss/source/gui/settings.c:1244
+msgid "WIZnet W5500 Speed:"
+msgstr "Швидкість WIZnet W5500:"
+
+#: cube/swiss/source/gui/settings.c:222
+msgid "WIZnet W5500 Speed:\n\nAuto keeps the loader setting. Try 13.5 MHz if 27 MHz stalls.\nSave and restart to apply. SD and IDE speeds stay unchanged."
+msgstr "Швидкість WIZnet W5500:\n\nАвто зберігає параметр завантажувача. Якщо на 27 МГц\nє затримки, спробуйте 13,5 МГц. Збережіть зміни й\nперезапустіть Indigo. Швидкості SD і IDE не змінюються."
+
+#: cube/swiss/source/gui/update.c:1265
+msgid "Finding manuals across Library folders   B  CANCEL"
+msgstr "Пошук посібників у бібліотеці   B  СКАСУВАТИ"
+
+#: cube/swiss/source/gui/update.c:1292
+msgid "Selected files are current.\nManual scan incomplete. Check the Library path."
+msgstr "Вибрані файли актуальні.\nПошук неповний. Перевірте шлях до бібліотеки."
+
+#: cube/swiss/source/gui/update.c:1293
+msgid "Selected game content is up to date."
+msgstr "Вибрані матеріали для ігор актуальні."
+
+#: cube/swiss/source/gui/update.c:1303
+msgid "Install %u files (%s)?\n%s%u art, %u cheats, %u manuals\nA  INSTALL    B  CANCEL"
+msgstr "Установити файли (%u, %s)?\n%sГрафіка %u, коди %u, посібники %u\nA  УСТАНОВИТИ    B  СКАСУВАТИ"
+
+#: cube/swiss/source/gui/update.c:1304
+msgid "Partial scan. "
+msgstr "Пошук неповний. "
+
+#: cube/swiss/source/gui/update.c:1327
+msgid "Game content installed.\n%u files verified at %u KiB/s."
+msgstr "Матеріали встановлено.\nПеревірено файлів %u зі швидкістю %u КіБ/с."
+
+#: cube/swiss/source/gui/update.c:1378
+msgid "Small includes covers, text, cheats and manuals.\nAll adds stills and disc art.\nA  SMALL    X  ALL    B  CANCEL"
+msgstr "Малий набір містить обкладинки, текст,\nкоди й посібники. Повний додає кадри та диски.\nA  МАЛИЙ    X  ПОВНИЙ    B  СКАСУВАТИ"
+
+#: cube/swiss/source/gui/update.c:1400
+msgid "Check for Spotlight stills?\nA  CHECK SIZE    B  SKIP"
+msgstr "Перевірити кадри для Spotlight?\nA  ПЕРЕВІРИТИ РОЗМІР    B  ПРОПУСТИТИ"
+
+#: cube/swiss/source/gui/update.c:1401
+msgid "Check for Jewel Case disc art?\nA  CHECK SIZE    B  SKIP"
+msgstr "Перевірити зображення дисків для Jewel Case?\nA  ПЕРЕВІРИТИ РОЗМІР    B  ПРОПУСТИТИ"
+
+#: cube/swiss/source/gui/settings.c:223
+msgid "Install game content:\n\nChoose Small or All layouts. Manuals match games in\nyour Library folders. Indigo signs the list\nand checks every file; files you have are skipped."
+msgstr "Установити матеріали для ігор:\n\nОберіть малий або повний набір. Indigo шукає\nпосібники для ігор у папках бібліотеки й перевіряє\nпідпис списку та файли. Актуальні файли пропускає."

@@ -27,6 +27,7 @@
 #include "sha256.h"
 #include "swiss.h"
 #include "ui_content.h"
+#include "ui_lang.h"
 #include "ui_gameflow_library.h"
 #include "ui_update.h"
 #include "update.h"
@@ -1299,8 +1300,8 @@ static update_result_t contentInstall(update_check_t *check,
 	}
 	formatBytes(sizeText, (off_t)bytes, 0, false);
 	snprintf(message, sizeof(message),
-		"Install %u files (%s)?\n%s%u art, %u cheats, %u manuals\nA  INSTALL    B  CANCEL",
-		(unsigned)*total, sizeText, partial ? "Partial scan. " : "",
+		UI_T("Install %u files (%s)?\n%s%u art, %u cheats, %u manuals\nA  INSTALL    B  CANCEL"),
+		(unsigned)*total, sizeText, partial ? UI_T("Partial scan. ") : "",
 		(unsigned)counts[UI_CONTENT_POSTERS], (unsigned)counts[UI_CONTENT_CHEATS],
 		(unsigned)counts[UI_CONTENT_MANUALS]);
 	if(!updateAsk(message))
@@ -1323,7 +1324,7 @@ static update_result_t contentInstall(update_check_t *check,
 	u32 rate = elapsed ? (u32)(bytes * 1000u / elapsed) : 0;
 	print_debug("Content verified: %llu bytes, %u ms, %u B/s\n",
 		(unsigned long long)bytes, (unsigned)elapsed, (unsigned)rate);
-	snprintf(message, sizeof(message), "Game content installed.\n%u files verified at %u KiB/s.",
+	snprintf(message, sizeof(message), UI_T("Game content installed.\n%u files verified at %u KiB/s."),
 		(unsigned)*done, (unsigned)(rate / 1024u));
 	updateTell(D_INFO, message);
 done:

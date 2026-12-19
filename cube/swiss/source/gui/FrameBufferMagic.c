@@ -4668,8 +4668,8 @@ static void _DrawGameflow(uiDrawObj_t *evt)
 				"D-PAD  BROWSE   A  OPEN   B  BACK" :
 				"D-PAD  BROWSE   A  OPEN   X  BACK   B  HOME") :
 				data->snapshot.folder[0] ?
-				"D-PAD  BROWSE   A  OPEN   Y  SETTINGS   HOLD START  FIND   B  BACK" :
-				"D-PAD  BROWSE   A  OPEN   Y  SETTINGS   HOLD START  FIND   B  HOME",
+				"D-PAD  BROWSE   A  OPEN   Y  SETTINGS   START  HOLD TO FIND   B  BACK" :
+				"D-PAD  BROWSE   A  OPEN   Y  SETTINGS   START  HOLD TO FIND   B  HOME",
 				0.46f, ALIGN_CENTER, command);
 		}
 	}

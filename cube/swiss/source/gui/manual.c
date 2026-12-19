@@ -31,9 +31,9 @@
 static const char fullHints[] =
 	"STICK / D-PAD  SCROLL   \213 \233  PAGE   L/R  FIRST, LAST   Y  WHOLE PAGE   B  BACK";
 static const char zoomHints[] =
-	"UP/DOWN  SCROLL   \213 \233  PAGE   L/R  ENDS   X  ZOOM   Y  WHOLE   B  BACK";
+	"STICK / D-PAD  SCROLL   \213  \233  PAGE   L/R  ENDS   X  ZOOM   Y  WHOLE   B  BACK";
 static const char readingHints[] =
-	"UP/DOWN  SCROLL   \213 \233  PAGE   L/R  ENDS   X  RESET   Y  WHOLE   B  BACK";
+	"STICK / D-PAD  SCROLL   \213  \233  PAGE   L/R  ENDS   X  RESET   Y  WHOLE   B  BACK";
 static const char wholeHints[] =
 	"\213 \233  PAGE   L/R  FIRST, LAST   Y  FULL WIDTH   B  BACK";
 

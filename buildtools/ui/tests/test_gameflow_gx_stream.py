@@ -755,7 +755,7 @@ class GameflowGxStream(unittest.TestCase):
         now = self.run_script(HORIZONTAL)
         before = self.run_script(HORIZONTAL, self.base)
         self.assertGreater(len(frames(now)), 600)
-        new_hint = "H 320 428 0.460 1 {} D-PAD  BROWSE   A  OPEN   Y  SETTINGS   HOLD START  FIND   B  HOME"
+        new_hint = "H 320 428 0.460 1 {} D-PAD  BROWSE   A  OPEN   Y  SETTINGS   START  HOLD TO FIND   B  HOME"
         old_hint = "H 320 428 0.460 1 {} D-PAD  BROWSE   A  OPEN   X  BACK   B  HOME"
         hints = 0
         for number, (a, b) in enumerate(zip(frames(now), frames(before))):
@@ -851,7 +851,7 @@ class GameflowGxStream(unittest.TestCase):
                 self.assertTrue(any(l.startswith(heading) and l.endswith(" RACING / CLASSICS")
                                     for l in last.split("\n")), heading)
                 self.assertNotIn("GAME LIBRARY", last)
-                self.assertIn("D-PAD  BROWSE   A  OPEN   Y  SETTINGS   HOLD START  FIND   B  BACK", last)
+                self.assertIn("D-PAD  BROWSE   A  OPEN   Y  SETTINGS   START  HOLD TO FIND   B  BACK", last)
                 self.assertNotIn("B  HOME", last)
         # Selected: card 2 in the carousel shows FOLDER OF\x85 over FOLDER.
         shown = texts(last_frame("O 0 12 2\nN 40 0.0167\n"))

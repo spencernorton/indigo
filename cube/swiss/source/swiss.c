@@ -5096,8 +5096,8 @@ static void libraryFind(file_handle **all, int total, file_handle ***files,
 	while(padsButtonsHeld() & BUTTON_START) VIDEO_WaitVSync();
 	for(;;) {
 		char message[192];
-		snprintf(message, sizeof(message), "Find    <  %s  >\n%s\nA  APPLY    B  CANCEL",
-			playerLabels[choice], *notice ? notice : "LEFT/RIGHT  PLAYERS    L/R  TITLE");
+		snprintf(message, sizeof(message), UI_T("Find    <  %s  >\n%s\nA  APPLY    B  CANCEL"),
+			UI_T(playerLabels[choice]), UI_T(*notice ? notice : "LEFT/RIGHT  PLAYERS    L/R  TITLE"));
 		uiDrawObj_t *box = DrawPublish(DrawMessageBox(D_INFO, message));
 		while(padsButtonsHeld() & mask) VIDEO_WaitVSync();
 		(void)padsButtonsTaken(mask);

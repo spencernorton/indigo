@@ -8,7 +8,8 @@ packaged DOL in Dolphin alongside the existing video patterns.
 
 Add Find, player filters, Small and All content choices, a bounded manual
 scan and a W5500-only speed setting. The feed, defaults and original art
-packs remain compatible. Check pacing, memory and adapter rates on hardware.
+packs remain compatible. Translate the new controls and use START and
+D-pad glyphs in the hints. Check pacing, memory and adapter rates on hardware.
 
 ## 2026-12-19 — Cover the full 540p poster chain
 
