@@ -6,6 +6,12 @@ tag on `beta`. The newest changes are at the top until their release is named.
 
 ## Unreleased
 
+- Follow upstream Swiss through `bb71b939`: aligns EXI clock speed
+  handling with `EXI_SPEED16MHZ`/`EXI_SPEED32MHZ` and writes
+  `SD/IDE-EXI Speed` in `global.ini` while continuing to read and
+  migrate legacy `SD/IDE Speed`, alongside Indigo's existing `Auto` /
+  `13.5 MHz` / `27 MHz` **WIZnet W5500 Speed** setting.
+
 - In 540p60, press X to enlarge manual pages to 640 columns. Stationary
   text follows the output pixel grid. Keep 25 compressed covers and enhance
   up to nine, saving 2.66 MiB of memory. Reduce repeated work in Grid,

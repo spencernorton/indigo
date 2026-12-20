@@ -192,7 +192,7 @@ These editors work offline without a configuration device. In **Auto**, A opens
 | `Init DVD Drive at startup` | `Yes`, `No` | `No` | Init DVD Drive at startup |
 | `Stop DVD Drive motor` | `Yes`, `No` | `No` | Stop DVD Drive motor |
 | `Configure Audio Buffer` | `Off`, `Auto`, `On` | `On` | Configure Audio Buffer |
-| `SD/IDE Speed` | `32MHz` (shown as 27 MHz), `16MHz` (shown as 13.5 MHz). Any other value, including `27MHz`, means `16MHz`. | `32MHz` | SD/IDE-EXI Speed |
+| `SD/IDE-EXI Speed` | `32MHz` (shown as 27 MHz), `16MHz` (shown as 13.5 MHz). Any other value, including `27MHz`, means `16MHz`. | `32MHz` | SD/IDE-EXI Speed |
 | `Disable MemCard PRO GameID` | `No`, `Slot A`, `Slot B`, `Slot A&B` | `No` | Disable MemCard PRO GameID |
 
 ### Setup › Network
@@ -265,6 +265,7 @@ These editors work offline without a configuration device. In **Auto**, A opens
 | `USB Gecko debug output` | Old name for `Enable USB Gecko`, still read. |  |  |
 | `Stop DVD Motor on startup` | Old name for `Stop DVD Drive motor`, still read. |  |  |
 | `Hide Apps Face` | Old setting, still read: `Yes` empties the side Apps is on, unless the file names the sides. |  |  |
+| `SD/IDE Speed` | Old name for `SD/IDE-EXI Speed`, still read. |  |  |
 
 ### Written by Swiss, not shown in Settings
 

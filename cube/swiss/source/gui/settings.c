@@ -1153,7 +1153,11 @@ static void settingsDescribeRow(int page, int option, ConfigEntry *gameConfig,
 			case SET_INIT_DRIVE: rowYesNo(row, "Init DVD Drive at startup:", swissSettings.initDVDDriveAtStart, dvdEnable); break;
 			case SET_STOP_MOTOR: rowYesNo(row, "Stop DVD Drive motor:", swissSettings.stopMotor, dvdEnable); break;
 			case SET_AUDIO_BUFFER: rowCycle(row, "Configure Audio Buffer:", configAudioBufferStr[swissSettings.configAudioBuffer], dvdEnable); break;
-			case SET_EXI_SPEED: rowCycle(row, "SD/IDE-EXI Speed:", swissSettings.exiSpeed ? "27 MHz" : "13.5 MHz", true); break;
+			case SET_EXI_SPEED:
+				snprintf(row->text, sizeof(row->text), "%.3g MHz",
+					exiSpeeds[in_range(swissSettings.exiSpeed, EXI_SPEED1MHZ, EXI_SPEED32MHZ) ? swissSettings.exiSpeed : EXI_SPEED16MHZ]);
+				rowCycle(row, "SD/IDE-EXI Speed:", row->text, true);
+			break;
 			case SET_AVE_COMPAT: rowCycle(row, "AVE Compatibility:", aveCompatStr[swissSettings.aveCompat], true); break;
 			case SET_FORCE_DTVSTATUS: rowCycle(row, "Force DTV Status:", forceDTVStatusStr[swissSettings.forceDTVStatus], dtvEnable); break;
 			case SET_RT4K_OPTIM: rowYesNo(row, "RetroTINK-4K HDMI Input:", swissSettings.rt4kOptim, rt4kEnable); break;

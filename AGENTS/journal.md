@@ -1,3 +1,18 @@
+## 2026-12-19 — Sync Swiss through bb71b939 (EXI speed enums and UPSTREAM parity)
+
+Move `UPSTREAM` from `2ff1dcc9` to `bb71b939` (`3090695b` and `bb71b939`)
+on top of Indigo's existing `Auto` / `13.5 MHz` / `27 MHz` **WIZnet W5500
+Speed** setting while keeping the pinned `libogc2 r2515.b9d6dbd` SDK.
+Decline stock Swiss's `PAGE_HARDWARE` split, migrate `swissSettings.exiSpeed`
+from boolean `0`/`1` to `EXI_SPEED16MHZ`/`EXI_SPEED32MHZ` across `ata.c`,
+`deviceHandler-FAT.c`, `main.c`, `swiss.c`, `config.c` (both
+`config_parse_global` and `config_parse_legacy`, writing `SD/IDE-EXI Speed`
+and retiring legacy `SD/IDE Speed` via `globalOldKeys`), `settings.c`, and
+`FrameBufferMagic.c` (`snapshot.exiFast`). Hold newer upstream `libogc2`
+commits past `r2515` (`6ed02b7f` TCP EOF `-ENOTCONN` risk in
+`ftp_devoptab.c` and `17ad8523` `TCP_SND_BUF` reduction) for separate
+qualification.
+
 ## 2026-12-19 — 540p60 rendering and Library tools
 
 Separate the nine enhanced covers from the 25 compressed slots and fence

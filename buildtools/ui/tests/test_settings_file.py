@@ -110,6 +110,14 @@ typedef uint32_t u32;
 #define IGR_OFF 0
 #define IGR_HOTRESET 1
 #define IGR_APPLOADER 2
+/* libogc2 gamecube/include/ogc/exi.h */
+#define EXI_SPEED1MHZ 0
+#define EXI_SPEED2MHZ 1
+#define EXI_SPEED4MHZ 2
+#define EXI_SPEED8MHZ 3
+#define EXI_SPEED16MHZ 4
+#define EXI_SPEED32MHZ 5
+#define EXI_SPEEDMAX 6
 
 static size_t harness_strlcpy(char *dst, const char *src, size_t size)
 {
@@ -473,7 +481,7 @@ READ_KEYS = set(re.findall(r'strcmp\("([^"]+)", name\)', GLOBAL_PARSER + GAME_PA
 WRITE_ONLY = {"ID"}
 # Earlier names the parser still accepts.
 OLD_NAMES = {"Enable Debug", "USB Gecko debug output", "Stop DVD Motor on startup",
-             "Hide Apps Face", "System Time Zone", "SNTPHostIP"}
+             "Hide Apps Face", "SD/IDE Speed", "System Time Zone", "SNTPHostIP"}
 # Listed values global.ini does not accept, all explained in SETTINGS.md: the
 # NTSC default only takes NTSC modes, "Default" is a game's language, and
 # 32 MiB and up exceed a retail GameCube's memory.
@@ -521,8 +529,15 @@ class SettingsFileTest(unittest.TestCase):
     def test_adapter_clock_is_independent_of_storage(self):
         for speed in ("16MHz", "32MHz", "Auto", "invalid"):
             settings = self.global_file(f"SD/IDE Speed=16MHz\nWIZnet W5500 Speed={speed}\n")
-            self.assertEqual(settings["SD/IDE Speed"], "16MHz")
+            self.assertEqual(settings["SD/IDE-EXI Speed"], "16MHz")
             self.assertEqual(settings["WIZnet W5500 Speed"], speed if speed != "invalid" else "Auto")
+        # exiSpeed stores EXI_SPEED16MHZ (4) / EXI_SPEED32MHZ (5) and retires legacy SD/IDE Speed on save.
+        self.assertEqual(pairs(self.run_harness("global-fields"))["exiSpeed"], "5")
+        self.assertEqual(pairs(self.run_harness("global-fields", stdin="SD/IDE Speed=16MHz\n"))["exiSpeed"], "4")
+        self.assertEqual(pairs(self.run_harness("global-fields", stdin="SD/IDE-EXI Speed=32MHz\n"))["exiSpeed"], "5")
+        merged = self.saved("SD/IDE Speed=32MHz\n", "SD/IDE-EXI Speed=16MHz\n")
+        self.assertNotIn("SD/IDE Speed=", merged)
+        self.assertEqual(pairs(merged)["SD/IDE-EXI Speed"], "16MHz")
 
     def test_writer_and_parser_agree_on_keys(self):
         self.assertEqual(set(GLOBAL_KEYS) - READ_KEYS, set())
@@ -564,7 +579,7 @@ class SettingsFileTest(unittest.TestCase):
                          self.run_harness("global-fields", stdin=first))
         written = pairs(first)
         self.assertEqual(set(written), set(GLOBAL_KEYS))
-        self.assertEqual(written["SD/IDE Speed"], "32MHz")
+        self.assertEqual(written["SD/IDE-EXI Speed"], "32MHz")
         self.assertEqual(written["FlattenDir"], "*/games")
         self.assertEqual(written["AVECompat"], "GCVideo")
         # A game's details show two or more save copies unless this is Yes.
@@ -610,7 +625,8 @@ class SettingsFileTest(unittest.TestCase):
                 self.assertEqual(self.global_file(f"{key}={on}")[key], on, key)
                 self.assertEqual(self.global_file(f"{key}={on.lower()}x")[key], off, key)
         # The on-screen speed is not the file's: 27MHz selects the slow one.
-        self.assertEqual(self.global_file("SD/IDE Speed=27MHz")["SD/IDE Speed"], "16MHz")
+        self.assertEqual(self.global_file("SD/IDE-EXI Speed=27MHz")["SD/IDE-EXI Speed"], "16MHz")
+        self.assertEqual(self.global_file("SD/IDE Speed=27MHz")["SD/IDE-EXI Speed"], "16MHz")
 
     def test_the_cube_is_infinite_unless_the_file_says_classic(self):
         # Setup > Console > Cube: a file without the key, or with any other
