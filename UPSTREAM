@@ -11,7 +11,7 @@
 # a pull request of its own.
 
 upstream https://github.com/emukidid/swiss-gc.git
-commit 2ff1dcc9400a9d6c8e0f6c3d4bf75db2069e029f
+commit bb71b9393bbeafccb73f2c881d12d11d0efdd07b
 
 Makefile                                   make dev also builds the packer, for In-Game Reset's apploader.img; verifies and extracts the pinned libiconv-lite overlay before compiling, while keeping the SDK's pre-installed TinySMB and libuchardet; copies the whitespace-normalized docs/licenses/lwip.txt so host packaging checks need no SDK mount
 cube/packer/Makefile                       compresses with xz: the build image has no 7z; links its files in byte order, whatever the locale
@@ -39,8 +39,8 @@ cube/swiss/source/resources/               design sources and Windows tools the 
 # The owned config/UI paths adapt this intake to Indigo's existing local-time,
 # opt-in clock and TinySMB model. Named zones resolve through the upstream table
 # without setting process-wide TZ; no periodic SNTP or automatic RTC clamp.
-# See docs/dev/upstream-intake-2026-11-14.md, upstream-intake-2026-11-26.md
-# and upstream-intake-2026-12-10.md
+# See docs/dev/upstream-intake-2026-11-14.md, upstream-intake-2026-11-26.md,
+# upstream-intake-2026-12-10.md and upstream-intake-2026-12-19.md
 # in the same directory for the clock, Settings and packer decisions.
 cube/swiss/source/devices/usbgecko/deviceHandler-usbgecko.c  returns a valid listing or closes directory resources on insufficient memory
 cube/swiss/source/devices/ftp/ftp_devoptab.c  distinguish a failed remote directory listing from a missing file so a transfer cannot replace an unverified destination

@@ -26,7 +26,7 @@
 
 // This is an example Swiss settings entry (sits at the top of global.ini)
 //!!Swiss Settings Start!!
-//SD/IDE Speed=32MHz
+//SD/IDE-EXI Speed=32MHz
 //Swiss Video Mode=Auto
 //Enable Debug=No
 //Force No DVD Drive Mode=No
@@ -362,7 +362,7 @@ void config_file_delete(char* filename) {
  * that could override the current key. */
 static const char *const globalOldKeys[] = {
 	"Enable Debug", "USB Gecko debug output", "Stop DVD Motor on startup", "Library Folder Colors",
-	"Hide Apps Face", NULL
+	"Hide Apps Face", "SD/IDE Speed", NULL
 };
 
 /* Every key a game's file can hold. A save drops the ones it no longer
@@ -542,7 +542,7 @@ int config_update_global(bool checkConfigDevice) {
 
 	// Write out Swiss settings
 	fprintf(fp, "# Swiss Configuration File!\r\n" CONFIG_KEPT_COMMENT "\r\n\r\n#!!Swiss Settings Start!!\r\n");
-	fprintf(fp, "SD/IDE Speed=%s\r\n", swissSettings.exiSpeed ? "32MHz":"16MHz");
+	fprintf(fp, "SD/IDE-EXI Speed=%iMHz\r\n", 1 << swissSettings.exiSpeed);
 	fprintf(fp, "System Boot Mode=%s\r\n", swissSettings.sramBoot ? "Production":"Default");
 	fprintf(fp, "System Sound=%s\r\n", swissSettings.sramStereo ? "Stereo":"Mono");
 	fprintf(fp, "System Video=%s\r\n", sramVideoStr[swissSettings.sramVideo]);
@@ -1095,8 +1095,8 @@ void config_parse_legacy(char *configData, void (*progress_indicator)(char*, int
 				}
 				
 				// Swiss settings
-				else if(!strcmp("SD/IDE Speed", name)) {
-					swissSettings.exiSpeed = !strcmp("32MHz", value);
+				else if(!strcmp("SD/IDE-EXI Speed", name) || !strcmp("SD/IDE Speed", name)) {
+					swissSettings.exiSpeed = !strcmp("32MHz", value) ? EXI_SPEED32MHZ : EXI_SPEED16MHZ;
 				}
 				else if(!strcmp("Swiss Video Mode", name)) {
 					for(int i = 0; i < 10; i++) {
@@ -1442,8 +1442,8 @@ void config_parse_global(char *configData, bool settingsFile) {
 				}
 				
 				// Swiss settings
-				else if(!strcmp("SD/IDE Speed", name)) {
-					swissSettings.exiSpeed = !strcmp("32MHz", value);
+				else if(!strcmp("SD/IDE-EXI Speed", name) || !strcmp("SD/IDE Speed", name)) {
+					swissSettings.exiSpeed = !strcmp("32MHz", value) ? EXI_SPEED32MHZ : EXI_SPEED16MHZ;
 				}
 				else if(!strcmp("System Boot Mode", name)) {
 					swissSettings.sramBoot = !strcmp("Production", value) ? SYS_BOOT_PRODUCTION : SYS_BOOT_DEVELOPMENT;

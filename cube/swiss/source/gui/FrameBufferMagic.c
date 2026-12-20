@@ -5238,7 +5238,7 @@ void DrawUpdateDeviceSelector(uiDrawObj_t *selector,
 	snapshot.travel = travel;
 	snapshot.showAllDevices = showAllDevices;
 	snapshot.inAdvanced = inAdvanced;
-	snapshot.exiFast = swissSettings.exiSpeed != 0;
+	snapshot.exiFast = swissSettings.exiSpeed == EXI_SPEED32MHZ;
 	if(inAdvanced) {
 		strcpy(snapshot.hint, "STICK / D-PAD  SPEED   A  DONE   B  BACK");
 	}
