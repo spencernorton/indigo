@@ -5799,6 +5799,32 @@ void DrawGameflowUnblockPosters(void)
 	UIArtworkReader_Unblock();
 }
 
+/* videoUpdate() is the sole GX thread and runs GX_DrawDone() before every
+ * LWP_MutexUnlock(_videomutex). Acquiring _videomutex inside
+ * UIAssets_SuspendSuperRes() therefore guarantees GX quiescence before any
+ * detached super-res buffer is freed, and DrawShutdown() runs all three
+ * *_DisposeAfterVideoStop() calls (draining ui_assets' lifecycle lock) before
+ * destroying _videomutex. */
+void DrawGameflowSuspendSuperRes(void)
+{
+	UIAssets_SuspendSuperRes(NULL);
+}
+
+void DrawGameflowResumeSuperRes(void)
+{
+	UIAssets_ResumeSuperRes();
+}
+
+void DrawGameflowLockAssetLifecycle(void)
+{
+	UIAssets_LockLifecycle();
+}
+
+void DrawGameflowUnlockAssetLifecycle(void)
+{
+	UIAssets_UnlockLifecycle();
+}
+
 static void _GameflowCopySnapshot(drawGameflowEvent_t *data,
 	const uiGameflowRenderSnapshot_t *snapshot,
 	const drawGameflowSnapshotPresentation_t *presentation)
@@ -9018,6 +9044,7 @@ static void *videoUpdate(void *videoEventQueue) {
 		u16 width = vmode->fbWidth, height = vmode->xfbHeight;
 		UIStage_SetWide(UI540_Active() || swissSettings.menuWidescreen);
 		UILang_Select(swissSettings.menuLanguage);
+		bool presented = true;
 #if UI_EXPERIMENTAL_540P
 #if !UI_PERF_CAPTURE
 		if(_RetainManual((uiDrawObjQueue_t*)videoEventQueue)) goto presentFrame;
@@ -9076,8 +9103,7 @@ static void *videoUpdate(void *videoEventQueue) {
 			drawInit();
 			UI540_DrawStatus();
 			if(!UI540_Present(xfb[whichfb])) {
-				LWP_MutexUnlock(_videomutex);
-				continue;
+				presented = false;
 			}
 			height = vmode->xfbHeight;
 		} else
@@ -9094,7 +9120,7 @@ presentFrame:
 #endif
 		GX_DrawDone();
 #if UI_EXPERIMENTAL_540P
-		if(UI540_Active()) UI540_EndFrame(experimentalWorkStart);
+		if(presented && UI540_Active()) UI540_EndFrame(experimentalWorkStart);
 #endif
 		UI_PERF_END(UI_PERF_METRIC_FRAME_WORK, frameWorkStart);
 #if UI_PERF_CAPTURE
@@ -9102,6 +9128,7 @@ presentFrame:
 #endif
 
 		LWP_MutexUnlock(_videomutex);
+		if(!presented) continue;
 		VIDEO_SetNextFramebuffer(xfb[whichfb]);
 		if(!UI540_Active()) {
 			VIDEO_ConfigurePan(0, 0, width, height);
@@ -9219,7 +9246,14 @@ void DrawLoadBackdrop(DEVICEHANDLER_INTERFACE *device) {
 }
 
 void DrawShutdown() {
-	UI540_Leave();
+	if(_videomutex != LWP_MUTEX_NULL) {
+		LWP_MutexLock(_videomutex);
+		UI540_Disarm();
+		LWP_MutexUnlock(_videomutex);
+	} else {
+		UI540_Disarm();
+	}
+	UI540_WaitDisarmed();
 	mutex_t mutex;
 	lwp_t thread = video_thread;
 
@@ -9267,6 +9301,7 @@ void DrawShutdown() {
 		LWP_MutexDestroy(mutex);
 	}
 	GX_SetCurrentGXThread();
+	UI540_FinishShutdown();
 	unsetVideoMode();
 }
 

@@ -1095,6 +1095,15 @@ static void test_stale_handle_after_eviction(void) {
 }
 
 #ifdef UI_ASSETS_HOST_REQUIRE_SYNC
+static int gpuWaitCalls;
+static size_t gpuWaitLiveBytes;
+static void testWaitGpu(void) {
+	/* Must run unlocked, after slots reverted to CMPR, and BEFORE free(). */
+	CHECK(lockDepth == 0);
+	gpuWaitLiveBytes = liveBytes;
+	gpuWaitCalls++;
+}
+
 static void test_enhanced_poster_pool(void) {
 	const u32 bytes = 174592u;
 	testRec_t *recs = makeRecs(UI_ASSETS_SLOTS);
@@ -1176,6 +1185,55 @@ static void test_enhanced_poster_pool(void) {
 	CHECK(UIAssets_Query(ids[0], 6, false, &h) == UI_POSTER_EXACT);
 	CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == 14);
 	CHECK(UIAssets_MemoryFootprint() == base);
+	/* 1. Suspend BEFORE cache initialization: Init + Poll must stay CMPR-only
+	 * until ResumeSuperRes is called. */
+	UIAssets_CancelForDeviceChange();
+	CHECK(UIAssets_DisposeAfterVideoStop() == UI_ASSETS_OK);
+	CHECK(liveBytes == 0);
+	gpuWaitCalls = 0;
+	UIAssets_SuspendSuperRes(testWaitGpu);
+	CHECK(gpuWaitCalls == 0); /* nothing detached yet */
+	src = memSource(pack, len);
+	CHECK(UIAssets_Init(&src, &testSync) == UI_ASSETS_OK);
+	UIAssets_RequestWindow(ids, UI_ASSETS_SLOTS, 0);
+	pollAll();
+	CHECK(UIAssets_MemoryFootprint() == base);
+	CHECK(UIAssets_Query(ids[0], 6, false, &h) == UI_POSTER_EXACT);
+	CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == 14);
+	UIAssets_ResumeSuperRes();
+	pollAll();
+	CHECK(UIAssets_MemoryFootprint() == base + UI_ASSETS_WINDOW * bytes);
+	CHECK(UIAssets_Query(ids[0], 6, false, &h) == UI_POSTER_EXACT);
+	CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == 4);
+
+	/* 2. Suspend active SR pool: waitGpu runs AFTER CMPR reversion and BEFORE
+	 * freeing detached SR texels; dispose + re-Init while suspended stays
+	 * CMPR-only until ResumeSuperRes. */
+	gpuWaitCalls = 0;
+	gpuWaitLiveBytes = 0;
+	size_t beforeBytes = liveBytes;
+	UIAssets_SuspendSuperRes(testWaitGpu);
+	CHECK(gpuWaitCalls == 1);
+	CHECK(gpuWaitLiveBytes == beforeBytes); /* SR pool not freed until waitGpu returns */
+	CHECK(liveBytes == base);
+	CHECK(UIAssets_MemoryFootprint() == base);
+	CHECK(UIAssets_Query(ids[0], 6, false, &h) == UI_POSTER_EXACT);
+	CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == 14);
+	CHECK(!UIAssets_Poll());
+	UIAssets_CancelForDeviceChange();
+	CHECK(UIAssets_DisposeAfterVideoStop() == UI_ASSETS_OK);
+	src = memSource(pack, len);
+	CHECK(UIAssets_Init(&src, &testSync) == UI_ASSETS_OK);
+	UIAssets_RequestWindow(ids, UI_ASSETS_SLOTS, 0);
+	pollAll();
+	CHECK(UIAssets_MemoryFootprint() == base);
+	CHECK(UIAssets_Query(ids[0], 6, false, &h) == UI_POSTER_EXACT);
+	CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == 14);
+	UIAssets_ResumeSuperRes();
+	pollAll();
+	CHECK(UIAssets_MemoryFootprint() == base + UI_ASSETS_WINDOW * bytes);
+	CHECK(UIAssets_Query(ids[0], 6, false, &h) == UI_POSTER_EXACT);
+	CHECK(UIAssets_Peek(h) && UIAssets_Peek(h)->format == 4);
 	active540 = false;
 	free(pack);
 	free(recs);

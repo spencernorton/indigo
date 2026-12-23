@@ -209,6 +209,10 @@ bool DrawGameflowPollPosters(void);
 void DrawGameflowPausePosters(void);
 void DrawGameflowBlockPosters(void);
 void DrawGameflowUnblockPosters(void);
+void DrawGameflowSuspendSuperRes(void);
+void DrawGameflowResumeSuperRes(void);
+void DrawGameflowLockAssetLifecycle(void);
+void DrawGameflowUnlockAssetLifecycle(void);
 void DrawGameflowCancelPosters(void);
 /* Spotlight's description of a game, from swiss/ui/descriptions.txt on
  * device: read whole the first time it is asked for there, and again after

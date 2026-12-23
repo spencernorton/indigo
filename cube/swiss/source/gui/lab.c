@@ -1,5 +1,9 @@
+#include <envlock.h>
+#include <reent.h>
 #include <gccore.h>
 #include <malloc.h>
+extern void __malloc_lock(struct _reent *ptr);
+extern void __malloc_unlock(struct _reent *ptr);
 #include <network.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -180,7 +184,11 @@ static u32 lab_pad_bits(unsigned buttons)
 static void lab_suspend_main(void *unused)
 {
 	(void)unused;
+	__env_lock(NULL);
+	__malloc_lock(NULL);
 	LWP_SuspendThread(mainThread);
+	__malloc_unlock(NULL);
+	__env_unlock(NULL);
 }
 
 /* As an upload does: the main thread stops where it is and the menu audio
@@ -190,7 +198,10 @@ static void lab_restart(void)
 {
 	wiiload_hold();
 	DrawGameflowBlockPosters();
+	/* Strict lock order: srLifecycleLock -> _videomutex -> __env_lock -> __malloc_lock. */
+	DrawGameflowLockAssetLifecycle();
 	DrawWithVideoLocked(lab_suspend_main, NULL);
+	DrawGameflowUnlockAssetLifecycle();
 	MP3Player_Stop();
 	menuaudio_shutdown();
 	DrawShutdown();
@@ -319,5 +330,5 @@ void lab_start(void)
 		else print_debug("Console lab: LogHost %s is not an address[:port]\n", swissSettings.logHost);
 	}
 	if(swissSettings.labServer && labThread == LWP_THREAD_NULL)
-		LWP_CreateThread(&labThread, lab_thread_func, NULL, NULL, 16 * 1024, LWP_PRIO_NORMAL);
+		LWP_CreateThread(&labThread, lab_thread_func, NULL, NULL, 32 * 1024, LWP_PRIO_NORMAL);
 }

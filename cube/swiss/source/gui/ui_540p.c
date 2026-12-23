@@ -18,13 +18,26 @@
 #define LIST_CAPACITY (512u * 1024u)
 static uint8_t list[LIST_CAPACITY + 64] ATTRIBUTE_ALIGN(32);
 static char watchdog_stack[16384] ATTRIBUTE_ALIGN(8);
-static lwp_t watchdog_thread;
+static lwp_t watchdog_thread = LWP_THREAD_NULL;
 static _Atomic uint32_t state, started_ms, fallback_ms;
+static _Atomic bool shutdown_disarmed;
+static atomic_flag watchdog_commit = ATOMIC_FLAG_INIT;
 static bool active, recording, trial_mode, watchdog_started;
 static GXRModeObj high_mode;
 static ui540Stats_t stats;
 static uint64_t previous_frame, work_total, period_total;
-enum { OFF, REQUESTED, TRIAL, KEPT, FALLBACK, RETURNED, FAILED };
+enum { OFF, REQUESTED, TRIAL, KEPT, FALLBACK_ARMING, FALLBACK, RETURNED, FAILED, RESETTING };
+
+static void watchdog_commit_lock(void)
+{
+	while(atomic_flag_test_and_set_explicit(&watchdog_commit, memory_order_acquire))
+		usleep(1000);
+}
+
+static void watchdog_commit_unlock(void)
+{
+	atomic_flag_clear_explicit(&watchdog_commit, memory_order_release);
+}
 
 static uint32_t now_ms(void) { return (uint32_t)ticks_to_millisecs(gettime()); }
 
@@ -42,22 +55,41 @@ void *UI540_VideoMode(void)
 
 static void request_fallback(void)
 {
-	uint32_t current = state;
-	if(current == TRIAL || current == KEPT) {
-		fallback_ms = now_ms();
-		state = FALLBACK;
+	if(atomic_load(&shutdown_disarmed)) return;
+	uint32_t current = atomic_load(&state);
+	while(current == TRIAL || current == KEPT) {
+		if(atomic_compare_exchange_weak(&state, &current, FALLBACK_ARMING)) {
+			atomic_store(&fallback_ms, now_ms());
+			uint32_t arming = FALLBACK_ARMING;
+			if(atomic_load(&shutdown_disarmed))
+				atomic_compare_exchange_strong(&state, &arming, RETURNED);
+			else
+				atomic_compare_exchange_strong(&state, &arming, FALLBACK);
+			return;
+		}
 	}
 }
 
 static void *watchdog(void *unused)
 {
 	(void)unused;
-	for(;;) {
-		if(state == TRIAL && now_ms() - started_ms >= 15000u) request_fallback();
+	while(!atomic_load(&shutdown_disarmed)) {
+		if(atomic_load(&state) == TRIAL && now_ms() - atomic_load(&started_ms) >= 15000u)
+			request_fallback();
 		/* If the render thread cannot process a normal-mode request, return
 		 * to the boot program. Hard GPU/kernel failures still require reset. */
-		if(state == FALLBACK && now_ms() - fallback_ms >= 2000u)
-			SYS_ResetSystem(SYS_HOTRESET, 0, false);
+		if(!atomic_load(&shutdown_disarmed) && atomic_load(&state) == FALLBACK &&
+		   now_ms() - atomic_load(&fallback_ms) >= 2000u) {
+			watchdog_commit_lock();
+			uint32_t expected = FALLBACK;
+			bool commit = !atomic_load(&shutdown_disarmed) &&
+			              atomic_compare_exchange_strong(&state, &expected, RESETTING);
+			watchdog_commit_unlock();
+			if(commit) {
+				SYS_ResetSystem(SYS_HOTRESET, 0, false);
+				break;
+			}
+		}
 		usleep(10000);
 	}
 	return NULL;
@@ -112,31 +144,50 @@ bool UI540_Steady(void) { return state == KEPT && UI540_Active(); }
 void UI540_BeginFrame(void)
 {
 	GX_SetCurrentGXThread();
+	if(atomic_load(&shutdown_disarmed)) return;
 	if(state == REQUESTED) {
 		/* The renderer owns watchdog startup for requested and saved modes. */
 		ensure_watchdog();
-		if(!watchdog_started) { state = FAILED; return; }
+		if(!watchdog_started) { atomic_store(&state, FAILED); return; }
 		UI540_VideoMode();
-		started_ms = now_ms();
-		state = trial_mode ? TRIAL : KEPT;
 		setVideoMode(&high_mode);
 		GX_SetCurrentGXThread();
 		active = UI540_Active();
-		if(!active) { state = FAILED; return; }
+		if(!active) { atomic_store(&state, FAILED); return; }
+		atomic_store(&started_ms, now_ms());
+		atomic_store(&state, trial_mode ? TRIAL : KEPT);
 		memset(&stats, 0, sizeof(stats));
 		previous_frame = work_total = period_total = 0;
 		print_debug("Experimental 540p:720x540,800x563 total,%.6fHz;15s trial\n", VIDEO_GetRetraceRate());
 	}
 	if(!active && UI540_Active()) {
 		ensure_watchdog();
-		started_ms = now_ms();
-		state = trial_mode ? TRIAL : KEPT;
+		if(!watchdog_started) {
+			GXRModeObj *fallback = getVideoModeFromSwissSetting(0);
+			if(swissSettings.uiVMode == 9) swissSettings.uiVMode = 0;
+			setVideoMode(fallback);
+			if(getVideoMode() != fallback) updateVideoMode(fallback);
+			GX_SetCurrentGXThread();
+			active = false;
+			atomic_store(&state, FAILED);
+			print_debug("Experimental 540p: watchdog unavailable; returned to normal menu mode\n");
+			return;
+		}
+		atomic_store(&started_ms, now_ms());
+		atomic_store(&state, trial_mode ? TRIAL : KEPT);
 		active = true;
 		memset(&stats, 0, sizeof(stats));
 		previous_frame = work_total = period_total = 0;
 		print_debug("Swiss Video Mode: NTSC 540p60 (720x540, %.6fHz)\n", VIDEO_GetRetraceRate());
 	}
-	if(active && !UI540_Active()) { active = false; state = RETURNED; }
+	if(active && !UI540_Active()) {
+		watchdog_commit_lock();
+		if(atomic_load(&state) != RESETTING) {
+			active = false;
+			atomic_store(&state, RETURNED);
+		}
+		watchdog_commit_unlock();
+	}
 	if(UI540_Active()) {
 		u32 held = padsButtonsHeld();
 		if((held & BUTTON_L) && (held & BUTTON_R)) {
@@ -144,13 +195,14 @@ void UI540_BeginFrame(void)
 				if(swissSettings.uiVMode == 9) swissSettings.uiVMode = 0;
 				request_fallback();
 			}
-			else if((held & BUTTON_A) && state == TRIAL) {
-				state = KEPT;
-				print_debug("Experimental 540p: kept for this RAM session\n");
+			else if((held & BUTTON_A) && atomic_load(&state) == TRIAL) {
+				uint32_t expected = TRIAL;
+				if(atomic_compare_exchange_strong(&state, &expected, KEPT))
+					print_debug("Experimental 540p: kept for this RAM session\n");
 			}
 		}
 	}
-	if(state == FALLBACK) {
+	if(atomic_load(&state) == FALLBACK) {
 		GXRModeObj *fallback = getVideoModeFromSwissSetting(0);
 		setVideoMode(fallback);
 		GX_SetCurrentGXThread();
@@ -158,9 +210,13 @@ void UI540_BeginFrame(void)
 		 * prevents allocating normal buffers. Never run the 480p copy
 		 * path against a still-active 540-line framebuffer. */
 		if(getVideoMode() != fallback) return;
-		active = false;
-		state = RETURNED;
-		print_debug("Experimental 540p: returned to normal menu mode\n");
+		watchdog_commit_lock();
+		if(atomic_load(&state) != RESETTING) {
+			active = false;
+			atomic_store(&state, RETURNED);
+			print_debug("Experimental 540p: returned to normal menu mode\n");
+		}
+		watchdog_commit_unlock();
 	}
 }
 
@@ -276,5 +332,51 @@ void UI540_Leave(void)
 	uint32_t start = now_ms();
 	request_fallback();
 	while(state == FALLBACK && now_ms() - start < 1500u) usleep(1000);
+}
+
+/* Mark shutdown in progress while holding _videomutex so UI540_BeginFrame()
+ * cannot start the watchdog or resurrect TRIAL/FALLBACK afterwards. */
+void UI540_Disarm(void)
+{
+	watchdog_commit_lock();
+	atomic_store(&shutdown_disarmed, true);
+	uint32_t cur = atomic_load(&state);
+	while(cur != RESETTING && !atomic_compare_exchange_weak(&state, &cur, RETURNED))
+		;
+	watchdog_commit_unlock();
+}
+
+/* Called by DrawShutdown() immediately after releasing _videomutex so the
+ * watchdog thread is joined before teardown or DOL handoff proceeds. */
+void UI540_WaitDisarmed(void)
+{
+	if(watchdog_started && watchdog_thread != LWP_THREAD_NULL) {
+		LWP_JoinThread(watchdog_thread, NULL);
+		watchdog_thread = LWP_THREAD_NULL;
+		watchdog_started = false;
+	}
+}
+
+/* Called by DrawShutdown() after video_thread has joined, artwork arenas are
+ * freed, and GX ownership has moved to the shutdown thread. Restores standard
+ * video timings with freshly freed MEM1; if XFB allocation still fails under
+ * extreme memory pressure, reprograms VI registers directly before blackout. */
+void UI540_FinishShutdown(void)
+{
+	UI540_WaitDisarmed();
+	atomic_store(&state, RETURNED);
+	if(!UI540_Active()) {
+		active = false;
+		atomic_store(&shutdown_disarmed, false);
+		return;
+	}
+	GXRModeObj *fallback = getVideoModeFromSwissSetting(0);
+	setVideoMode(fallback);
+	if(getVideoMode() != fallback) {
+		updateVideoMode(fallback);
+	}
+	active = false;
+	atomic_store(&shutdown_disarmed, false);
+	print_debug("Experimental 540p: returned to normal menu mode\n");
 }
 #endif

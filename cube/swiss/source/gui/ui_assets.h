@@ -242,6 +242,12 @@ bool UIAssets_PollVisible(bool includeStills, bool includeDiscs);
  * another screen. Keeps partial records; PollVisible resumes them. All cache
  * mutations and the synchronous Poll APIs also drain before touching data. */
 void UIAssets_PauseReads(void);
+/* Release derived 540p super-res texture caches (reverting ready slots to
+ * resident CMPR texels) and pause re-allocation until ResumeSuperRes. */
+void UIAssets_SuspendSuperRes(void (*waitGpu)(void));
+void UIAssets_ResumeSuperRes(void);
+void UIAssets_LockLifecycle(void);
+void UIAssets_UnlockLifecycle(void);
 
 /* Video thread, lock ALREADY HELD by the caller; never locks. Classifies
  * gameId (gameIdLen is the number of bytes readable at gameId; inputs

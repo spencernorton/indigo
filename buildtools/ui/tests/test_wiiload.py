@@ -37,15 +37,15 @@ typedef int wiiload_read_function_t(int,void *,size_t);
 #define SYS_HOTRESET 0
 #define FALSE 0
 static int main_thread=1,upload_mutex=2;
-static bool suspended,videoOwner,guarded,mutexHeld,idleSocket,artworkBlocked;
-static unsigned suspends,launches,progresses,disposes,rawMode;
+static bool suspended,lifecycleOwner,videoOwner,envOwner,mallocOwner,lifecycleLocked,guarded,envLocked,mallocLocked,mutexHeld,idleSocket,artworkBlocked,superResSuspended;
+static unsigned suspends,launches,progresses,disposes,rawMode,superResSuspends,superResResumes;
 static u8 incoming[65536];static size_t incomingSize,cursor,chunk=4096;
 static void menuStep(void) {assert(!suspended);videoOwner=false;}
 static int reader(int fd,void *out,size_t n) {
     (void)fd;assert(!suspended);
     if(n>chunk)n=chunk;
     if(n>incomingSize-cursor)n=incomingSize-cursor;
-    memcpy(out,incoming+cursor,n);cursor+=n;videoOwner=true;return (int)n;
+    memcpy(out,incoming+cursor,n);cursor+=n;lifecycleOwner=true;videoOwner=true;envOwner=true;mallocOwner=true;return (int)n;
 }
 static void DrawUpdateProgressBar(uiDrawObj_t *p,int percent) {
     (void)p;assert(!suspended&&percent>=0&&percent<=100);progresses++;
@@ -55,13 +55,27 @@ static uiDrawObj_t *DrawProgressBar(bool a,int b,const char *c) {
 }
 static uiDrawObj_t *DrawPublish(uiDrawObj_t *p) {if(videoOwner)menuStep();return p;}
 static void DrawDispose(uiDrawObj_t *p) {(void)p;if(videoOwner)menuStep();disposes++;}
+static void DrawGameflowLockAssetLifecycle(void) {
+    assert(!suspended&&!guarded&&!lifecycleLocked&&!envLocked&&!mallocLocked);
+    lifecycleOwner=false;lifecycleLocked=true;
+}
+static void DrawGameflowUnlockAssetLifecycle(void) {
+    assert(!guarded&&lifecycleLocked&&!envLocked&&!mallocLocked);
+    lifecycleLocked=false;
+}
 static void DrawWithVideoLocked(void (*fn)(void *),void *ctx) {
     if(videoOwner)menuStep();
     guarded=true;fn(ctx);guarded=false;
 }
+static void DrawGameflowSuspendSuperRes(void) {assert(!suspended&&!superResSuspended);superResSuspended=true;superResSuspends++;}
+static void DrawGameflowResumeSuperRes(void) {assert(!suspended&&superResSuspended);superResSuspended=false;superResResumes++;}
+static void __env_lock(void *r) {(void)r;assert(guarded&&!envLocked&&!mallocLocked);envOwner=false;envLocked=true;}
+static void __env_unlock(void *r) {(void)r;assert(guarded&&envLocked&&!mallocLocked);envLocked=false;}
+static void __malloc_lock(void *r) {(void)r;assert(guarded&&envLocked&&!mallocLocked);mallocOwner=false;mallocLocked=true;}
+static void __malloc_unlock(void *r) {(void)r;assert(guarded&&envLocked&&mallocLocked);mallocLocked=false;}
 static void DrawGameflowBlockPosters(void) {assert(!suspended&&!artworkBlocked);artworkBlocked=true;}
 static void DrawGameflowUnblockPosters(void) {assert(suspended&&artworkBlocked);artworkBlocked=false;}
-static void LWP_SuspendThread(int t) {(void)t;assert(guarded&&!videoOwner&&artworkBlocked);suspended=true;suspends++;}
+static void LWP_SuspendThread(int t) {(void)t;assert(lifecycleLocked&&!lifecycleOwner&&guarded&&!videoOwner&&envLocked&&!envOwner&&mallocLocked&&!mallocOwner&&artworkBlocked);suspended=true;suspends++;}
 static void LWP_ResumeThread(int t) {(void)t;assert(suspended&&!artworkBlocked);suspended=false;}
 static int LWP_SetThreadPriority(int t,int priority) {(void)t;(void)priority;return 64;}
 static void LWP_MutexLock(int m) {(void)m;assert(!mutexHeld);mutexHeld=true;}
@@ -95,9 +109,9 @@ static void transferArgs(const u8 *image,size_t size,const char *args,size_t arg
     h.deflate_size=(u32)n;h.inflate_size=(u32)size;h.args_size=argsSize;
     memcpy(incoming,&h,sizeof(h));memcpy(incoming+sizeof(h),packed,n);
     memcpy(incoming+sizeof(h)+n,args,argsSize);
-    incomingSize=sizeof(h)+n+h.args_size;cursor=0;chunk=4096;videoOwner=true;
+    incomingSize=sizeof(h)+n+h.args_size;cursor=0;chunk=4096;lifecycleOwner=true;videoOwner=true;envOwner=true;mallocOwner=true;
     wiiload_handler(0,reader,"Receiving","TCP:192.0.2.1");
-    assert(!suspended&&!mutexHeld&&!artworkBlocked);
+    assert(!suspended&&!mutexHeld&&!artworkBlocked&&!lifecycleLocked&&!envLocked&&!mallocLocked&&!superResSuspended);
 }
 static void transfer(const u8 *image,size_t size,bool badArgs) {
     transferArgs(image,size,"xx",badArgs?2:0);
@@ -145,7 +159,7 @@ int main(void) {
     n=compressed(plain,4);idleSocket=true;
     assert(tcp_read(3,plain,4)<0);idleSocket=false;chunk=1;
     assert(tcp_read(3,plain,4)==4);
-    assert(disposes==7&&progresses>0);
+    assert(disposes==7&&progresses>0&&superResSuspends==7&&superResResumes==7);
     {
         u8 gbi[0x1500]={0};memset(gbi+0x100,0x60,0x400);memset(gbi+0x500,0xaa,0xc00);
         be32(gbi,0x100u);be32(gbi+0x48,0x80003100u);be32(gbi+0x90,0x400u);
@@ -180,6 +194,23 @@ def main():
                 command += ["-no-pie"]
         subprocess.run(command + [str(path / "upload.c"), "-lz", "-o", str(path / "upload")], check=True)
         subprocess.run([str(path / "upload")], check=True, timeout=10)
+    # Verify explicit 32 KiB stacks on wiiload threads and matching lock order in lab.c.
+    assert "#define WIILOAD_STACK_SIZE (32u * 1024u)" in SOURCE
+    assert "LWP_CreateThread(&tcp_thread, tcp_thread_func, NULL, NULL, WIILOAD_STACK_SIZE, LWP_PRIO_NORMAL);" in SOURCE
+    assert "LWP_CreateThread(&usb_thread, usb_thread_func, arg, NULL, WIILOAD_STACK_SIZE, LWP_PRIO_LOWEST);" in SOURCE
+    lab = (Path(__file__).resolve().parents[3] / "cube/swiss/source/gui/lab.c").read_text()
+    lab_suspend = extract_function(lab, "static void lab_suspend_main(")
+    assert (lab_suspend.index("__env_lock(NULL);")
+            < lab_suspend.index("__malloc_lock(NULL);")
+            < lab_suspend.index("LWP_SuspendThread(mainThread);")
+            < lab_suspend.index("__malloc_unlock(NULL);")
+            < lab_suspend.index("__env_unlock(NULL);"))
+    assert "LWP_CreateThread(&labThread, lab_thread_func, NULL, NULL, 32 * 1024, LWP_PRIO_NORMAL);" in lab
+    lab_restart = extract_function(lab, "static void lab_restart(")
+    assert (lab_restart.index("DrawGameflowBlockPosters();")
+            < lab_restart.index("DrawGameflowLockAssetLifecycle();")
+            < lab_restart.index("DrawWithVideoLocked(lab_suspend_main, NULL);")
+            < lab_restart.index("DrawGameflowUnlockAssetLifecycle();"))
 
 
 if __name__ == "__main__":
