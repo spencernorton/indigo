@@ -6,11 +6,15 @@ tag on `beta`. The newest changes are at the top until their release is named.
 
 ## Unreleased
 
-- Follow upstream Swiss through `bb71b939`: aligns EXI clock speed
-  handling with `EXI_SPEED16MHZ`/`EXI_SPEED32MHZ` and writes
-  `SD/IDE-EXI Speed` in `global.ini` while continuing to read and
-  migrate legacy `SD/IDE Speed`, alongside Indigo's existing `Auto` /
-  `13.5 MHz` / `27 MHz` **WIZnet W5500 Speed** setting.
+- Follow upstream Swiss through `12c94ed3`: aligns EXI and WIZnet W5500
+  clock settings (`27 MHz (Auto)` / `13.5 MHz`, defaulting non-`16MHz`
+  INI values to `32MHz` and exporting `W5500_SPEED_MHZ`), fixes degraded
+  EXI speed detection (`QUIRK_EXI_SPEED`), updates Redump titles in
+  `nkit.c`, expands **System Sound** to five modes (`Mono`, `Stereo`,
+  `Dolby Surround`, `Dolby Pro Logic II`, and `DTS Digital Surround` on
+  digital/component AVE modes with a confirmation warning on save and
+  `AUDIO_SOUND_MODE` export), and adds `B` cancellation to Settings
+  warnings.
 
 - In 540p60, press X to enlarge manual pages to 640 columns. Stationary
   text follows the output pixel grid. Keep 25 compressed covers and enhance

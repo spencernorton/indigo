@@ -2,6 +2,7 @@
 #include <envlock.h>
 #include <langinfo.h>
 #include <stdcountof.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdint.h>
 #include <time.h>
@@ -544,7 +545,7 @@ int config_update_global(bool checkConfigDevice) {
 	fprintf(fp, "# Swiss Configuration File!\r\n" CONFIG_KEPT_COMMENT "\r\n\r\n#!!Swiss Settings Start!!\r\n");
 	fprintf(fp, "SD/IDE-EXI Speed=%iMHz\r\n", 1 << swissSettings.exiSpeed);
 	fprintf(fp, "System Boot Mode=%s\r\n", swissSettings.sramBoot ? "Production":"Default");
-	fprintf(fp, "System Sound=%s\r\n", swissSettings.sramStereo ? "Stereo":"Mono");
+	fprintf(fp, "System Sound=%s\r\n", sramSoundStr[in_range(swissSettings.sramSound, MONO_SOUND, DTS_SOUND) ? swissSettings.sramSound : MONO_SOUND]);
 	fprintf(fp, "System Video=%s\r\n", sramVideoStr[swissSettings.sramVideo]);
 	fprintf(fp, "Screen Position=%+hi\r\n", swissSettings.sramHOffset);
 	fprintf(fp, "System Language=%s\r\n", sramLanguageStr[swissSettings.sramLanguage]);
@@ -605,7 +606,7 @@ int config_update_global(bool checkConfigDevice) {
 	fprintf(fp, "AutoBoot=%s\r\n", swissSettings.autoBoot ? "Yes":"No");
 	fprintf(fp, "AutoCheats=%s\r\n", swissSettings.autoCheats ? "Yes":"No");
 	fprintf(fp, "InitNetwork=%s\r\n", swissSettings.initNetworkAtStart ? "Yes":"No");
-	fprintf(fp, "WIZnet W5500 Speed=%s\r\n", swissSettings.w5500Speed == 1 ? "16MHz" : swissSettings.w5500Speed == 2 ? "32MHz" : "Auto");
+	fprintf(fp, "WIZnet W5500 Speed=%iMHz\r\n", 1 << (in_range(swissSettings.w5500Speed, EXI_SPEED16MHZ, EXI_SPEED32MHZ) ? swissSettings.w5500Speed : EXI_SPEED32MHZ));
 	fprintf(fp, "IGRType=%s\r\n", igrTypeStr[swissSettings.igrType]);
 	fprintf(fp, "AVECompat=%s\r\n", aveCompatStr[swissSettings.aveCompat]);
 	fprintf(fp, "FileBrowserType=%s\r\n", fileBrowserTypeStr[swissSettings.fileBrowserType]);
@@ -1096,7 +1097,15 @@ void config_parse_legacy(char *configData, void (*progress_indicator)(char*, int
 				
 				// Swiss settings
 				else if(!strcmp("SD/IDE-EXI Speed", name) || !strcmp("SD/IDE Speed", name)) {
-					swissSettings.exiSpeed = !strcmp("32MHz", value) ? EXI_SPEED32MHZ : EXI_SPEED16MHZ;
+					swissSettings.exiSpeed = !strcmp("16MHz", value) ? EXI_SPEED16MHZ : EXI_SPEED32MHZ;
+				}
+				else if(!strcmp("System Sound", name)) {
+					for(int i = 0; i < SRAM_SOUND_MAX; i++) {
+						if(!strcmp(sramSoundStr[i], value)) {
+							swissSettings.sramSound = i;
+							break;
+						}
+					}
 				}
 				else if(!strcmp("Swiss Video Mode", name)) {
 					for(int i = 0; i < 10; i++) {
@@ -1174,7 +1183,7 @@ void config_parse_legacy(char *configData, void (*progress_indicator)(char*, int
 					swissSettings.autoCheats = !strcmp("Yes", value);
 				}
 				else if(!strcmp("WIZnet W5500 Speed", name)) {
-					swissSettings.w5500Speed = !strcmp(value, "16MHz") ? 1 : !strcmp(value, "32MHz") ? 2 : 0;
+					swissSettings.w5500Speed = !strcmp("16MHz", value) ? EXI_SPEED16MHZ : EXI_SPEED32MHZ;
 				}
 				else if(!strcmp("InitNetwork", name)) {
 					swissSettings.initNetworkAtStart = !strcmp("Yes", value);
@@ -1279,6 +1288,10 @@ void config_parse_legacy(char *configData, void (*progress_indicator)(char*, int
 		 progress_indicator("Migrating settings to new format.", 1, (int)(((float)i / (float)configEntriesCount) * 100));
 		 config_update_game(&configEntries[i], &configEntries[configEntriesCount], false);
 	 }
+	if(swissSettings.sramSound == DTS_SOUND &&
+		!in_range(swissSettings.aveCompat, CMPV_DOL_COMPAT, GCVIDEO_COMPAT)) {
+		swissSettings.sramSound = STEREO_SOUND;
+	}
 	 // Write out a new swiss.ini
 	 config_update_global(false);
 	 // Write out new recent.ini
@@ -1443,13 +1456,10 @@ void config_parse_global(char *configData, bool settingsFile) {
 				
 				// Swiss settings
 				else if(!strcmp("SD/IDE-EXI Speed", name) || !strcmp("SD/IDE Speed", name)) {
-					swissSettings.exiSpeed = !strcmp("32MHz", value) ? EXI_SPEED32MHZ : EXI_SPEED16MHZ;
+					swissSettings.exiSpeed = !strcmp("16MHz", value) ? EXI_SPEED16MHZ : EXI_SPEED32MHZ;
 				}
 				else if(!strcmp("System Boot Mode", name)) {
 					swissSettings.sramBoot = !strcmp("Production", value) ? SYS_BOOT_PRODUCTION : SYS_BOOT_DEVELOPMENT;
-				}
-				else if(!strcmp("System Sound", name)) {
-					swissSettings.sramStereo = !strcmp("Stereo", value) ? SYS_SOUND_STEREO : SYS_SOUND_MONO;
 				}
 				else if(!strcmp("System Video", name) && swissSettings.aveCompat != AVE_RVL_COMPAT) {
 					for(int i = 0; i < 3; i++) {
@@ -1466,6 +1476,14 @@ void config_parse_global(char *configData, bool settingsFile) {
 					for(int i = 0; i < SRAM_LANGUAGE_MAX; i++) {
 						if(!strcmp(sramLanguageStr[i], value)) {
 							swissSettings.sramLanguage = i;
+							break;
+						}
+					}
+				}
+				else if(!strcmp("System Sound", name)) {
+					for(int i = 0; i < SRAM_SOUND_MAX; i++) {
+						if(!strcmp(sramSoundStr[i], value)) {
+							swissSettings.sramSound = i;
 							break;
 						}
 					}
@@ -1746,7 +1764,7 @@ void config_parse_global(char *configData, bool settingsFile) {
 					swissSettings.autoCheats = !strcmp("Yes", value);
 				}
 				else if(!strcmp("WIZnet W5500 Speed", name)) {
-					swissSettings.w5500Speed = !strcmp(value, "16MHz") ? 1 : !strcmp(value, "32MHz") ? 2 : 0;
+					swissSettings.w5500Speed = !strcmp("16MHz", value) ? EXI_SPEED16MHZ : EXI_SPEED32MHZ;
 				}
 				else if(!strcmp("InitNetwork", name)) {
 					swissSettings.initNetworkAtStart = !strcmp("Yes", value);
@@ -1943,6 +1961,10 @@ void config_parse_global(char *configData, bool settingsFile) {
 	}
 	else if(libraryFolders >= 0) {
 		config_set_library_folders(libraryFolders);
+	}
+	if(swissSettings.sramSound == DTS_SOUND &&
+		!in_range(swissSettings.aveCompat, CMPV_DOL_COMPAT, GCVIDEO_COMPAT)) {
+		swissSettings.sramSound = STEREO_SOUND;
 	}
 }
 
@@ -2255,6 +2277,7 @@ int config_init(void (*progress_indicator)(char*, int, int)) {
 	return res;
 }
 
+static char *sramSoundEnvStr[] = {"MONO", "STEREO", "SURROUND", "DPL2", "DTS"};
 static char *sramLanguageEnvStr[] = {"en_GB", "de_DE", "fr_FR", "es_ES", "it_IT", "nl_NL", "ja_JP", "en_US"};
 
 void config_init_environ() {
@@ -2263,6 +2286,15 @@ void config_init_environ() {
 		unsetenv("TZ");
 		tzset();
 		__SYS_InitTime();
+	}
+	value = getenv("AUDIO_SOUND_MODE");
+	if(value != NULL) {
+		for(int i = 0; i < SRAM_SOUND_MAX; i++) {
+			if(!strcmp(sramSoundEnvStr[i], value)) {
+				swissSettings.sramSound = i;
+				break;
+			}
+		}
 	}
 	value = getenv("AVE");
 	if(value == NULL || *value == '\0') {
@@ -2274,6 +2306,10 @@ void config_init_environ() {
 				break;
 			}
 		}
+	}
+	if(swissSettings.sramSound == DTS_SOUND &&
+		!in_range(swissSettings.aveCompat, CMPV_DOL_COMPAT, GCVIDEO_COMPAT)) {
+		swissSettings.sramSound = STEREO_SOUND;
 	}
 	value = getenv("LANG");
 	if(value == NULL || *value == '\0') {
@@ -2308,16 +2344,24 @@ void config_init_environ() {
 	if(value != NULL) {
 		swissSettings.rt4kOptim = !!atoi(value);
 	}
+	value = getenv("W5500_SPEED_MHZ");
+	if(value != NULL) {
+		char *end = NULL;
+		errno = 0;
+		long mhz = strtol(value, &end, 10);
+		if(errno == 0 && end != value && *end == '\0' && mhz > 0 && mhz < 32)
+			swissSettings.w5500Speed = EXI_SPEED16MHZ;
+		else
+			swissSettings.w5500Speed = EXI_SPEED32MHZ;
+	}
 }
 
 void config_update_environ() {
 	__env_lock(NULL);
-	/* The SDK samples the loader variable when bringing up the adapter.
-	 * Apply the saved override only on startup. Auto leaves the loader alone. */
-	static bool initial = true;
-	if(initial && swissSettings.w5500Speed)
-		setenv("W5500_SPEED_MHZ", swissSettings.w5500Speed == 1 ? "16" : "32", 1);
-	initial = false;
+	int soundMode = in_range(swissSettings.sramSound, MONO_SOUND, DTS_SOUND) ? swissSettings.sramSound : MONO_SOUND;
+	if(soundMode == DTS_SOUND && !in_range(swissSettings.aveCompat, CMPV_DOL_COMPAT, GCVIDEO_COMPAT))
+		soundMode = STEREO_SOUND;
+	setenv("AUDIO_SOUND_MODE", sramSoundEnvStr[soundMode], 1);
 	setenv("AVE", aveCompatStr[swissSettings.aveCompat], 1);
 	sprintf(txtbuffer, "LANG=%s.%s", sramLanguageEnvStr[swissSettings.sramLanguage], nl_langinfo(CODESET));
 	putenv(txtbuffer);
@@ -2337,6 +2381,7 @@ void config_update_environ() {
 	else
 		unsetenv("VIDEO_PIXEL_PERFECT");
 	
+	setenv("W5500_SPEED_MHZ", swissSettings.w5500Speed == EXI_SPEED16MHZ ? "16" : "32", 1);
 	unsetenv("WIILOAD");
 	
 	__PADDisableRecalibration(swissSettings.disableRecalibration);

@@ -5,7 +5,14 @@ void settings_toggle(int page, int option, int direction, ConfigEntry *gameConfi
 				swissSettings.sramBoot ^= SYS_BOOT_PRODUCTION;
 			break;
 			case SET_SYS_SOUND:
-				swissSettings.sramStereo ^= SYS_SOUND_STEREO;
+				if(in_range(swissSettings.aveCompat, CMPV_DOL_COMPAT, GCVIDEO_COMPAT)) {
+					swissSettings.sramSound += direction;
+					swissSettings.sramSound = (swissSettings.sramSound + SRAM_SOUND_MAX) % SRAM_SOUND_MAX;
+				}
+				else {
+					swissSettings.sramSound += direction;
+					swissSettings.sramSound = (swissSettings.sramSound + 4) % 4;
+				}
 			break;
 			case SET_SYS_VIDEO:
 				if(swissSettings.aveCompat != AVE_RVL_COMPAT) {
@@ -125,7 +132,7 @@ void settings_toggle(int page, int option, int direction, ConfigEntry *gameConfi
 						break;
 					}
 					uiDrawObj_t *msgBox = DrawPublish(DrawMessageBox(D_INFO, txtbuffer));
-					wait_press_A();
+					if(!wait_press_AB()) swissSettings.rt4kOptim ^= 1;
 					DrawDispose(msgBox);
 				}
 			break;
@@ -523,7 +530,7 @@ void settings_toggle(int page, int option, int direction, ConfigEntry *gameConfi
 		if ((option == SET_DEFAULT_AUDIO_STREAM && swissSettings.emulateAudioStream > 1) ||
 			(option == SET_DEFAULT_EMULATE_ETHERNET && swissSettings.emulateEthernet)) {
 			uiDrawObj_t *msgBox = DrawPublish(DrawMessageBox(D_WARN, "Turning this on globally may cause certain\ngames to crash from resource exhaustion."));
-			wait_press_A();
+			if(!wait_press_AB()) settings_toggle(page, option, direction ? -direction : -1, gameConfig);
 			DrawDispose(msgBox);
 		}
 	}

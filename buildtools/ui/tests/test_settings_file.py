@@ -527,17 +527,28 @@ class SettingsFileTest(unittest.TestCase):
         return pairs(self.run_harness("global", stdin=text))
 
     def test_adapter_clock_is_independent_of_storage(self):
-        for speed in ("16MHz", "32MHz", "Auto", "invalid"):
+        for speed, expected in (("16MHz", "16MHz"), ("32MHz", "32MHz"), ("Auto", "32MHz"), ("invalid", "32MHz")):
             settings = self.global_file(f"SD/IDE Speed=16MHz\nWIZnet W5500 Speed={speed}\n")
             self.assertEqual(settings["SD/IDE-EXI Speed"], "16MHz")
-            self.assertEqual(settings["WIZnet W5500 Speed"], speed if speed != "invalid" else "Auto")
-        # exiSpeed stores EXI_SPEED16MHZ (4) / EXI_SPEED32MHZ (5) and retires legacy SD/IDE Speed on save.
+            self.assertEqual(settings["WIZnet W5500 Speed"], expected)
+        # exiSpeed and w5500Speed store EXI_SPEED16MHZ (4) / EXI_SPEED32MHZ (5); non-16MHz values default to 32MHz.
         self.assertEqual(pairs(self.run_harness("global-fields"))["exiSpeed"], "5")
+        self.assertEqual(pairs(self.run_harness("global-fields"))["w5500Speed"], "5")
         self.assertEqual(pairs(self.run_harness("global-fields", stdin="SD/IDE Speed=16MHz\n"))["exiSpeed"], "4")
-        self.assertEqual(pairs(self.run_harness("global-fields", stdin="SD/IDE-EXI Speed=32MHz\n"))["exiSpeed"], "5")
+        self.assertEqual(pairs(self.run_harness("global-fields", stdin="SD/IDE-EXI Speed=bogus\n"))["exiSpeed"], "5")
+        self.assertEqual(pairs(self.run_harness("global-fields", stdin="WIZnet W5500 Speed=16MHz\n"))["w5500Speed"], "4")
+        self.assertEqual(pairs(self.run_harness("global-fields", stdin="WIZnet W5500 Speed=Auto\n"))["w5500Speed"], "5")
         merged = self.saved("SD/IDE Speed=32MHz\n", "SD/IDE-EXI Speed=16MHz\n")
         self.assertNotIn("SD/IDE Speed=", merged)
         self.assertEqual(pairs(merged)["SD/IDE-EXI Speed"], "16MHz")
+
+    def test_system_sound_modes_round_trip(self):
+        for index, mode in enumerate(("Mono", "Stereo", "Dolby Surround", "Dolby Pro Logic II", "DTS Digital Surround")):
+            settings = self.global_file(f"System Sound={mode}\n")
+            self.assertEqual(settings["System Sound"], mode)
+            self.assertEqual(pairs(self.run_harness("global-fields", stdin=f"System Sound={mode}\n"))["sramSound"], str(index))
+        # Unknown System Sound leaves the existing/default mode untouched.
+        self.assertEqual(self.global_file("System Sound=Stereo\nSystem Sound=Unknown\n")["System Sound"], "Stereo")
 
     def test_writer_and_parser_agree_on_keys(self):
         self.assertEqual(set(GLOBAL_KEYS) - READ_KEYS, set())
@@ -624,9 +635,23 @@ class SettingsFileTest(unittest.TestCase):
                 on, off = kind
                 self.assertEqual(self.global_file(f"{key}={on}")[key], on, key)
                 self.assertEqual(self.global_file(f"{key}={on.lower()}x")[key], off, key)
-        # The on-screen speed is not the file's: 27MHz selects the slow one.
-        self.assertEqual(self.global_file("SD/IDE-EXI Speed=27MHz")["SD/IDE-EXI Speed"], "16MHz")
-        self.assertEqual(self.global_file("SD/IDE Speed=27MHz")["SD/IDE-EXI Speed"], "16MHz")
+        # Any speed value other than exact 16MHz defaults to 32MHz (27 MHz Auto).
+        self.assertEqual(self.global_file("SD/IDE-EXI Speed=27MHz")["SD/IDE-EXI Speed"], "32MHz")
+        self.assertEqual(self.global_file("SD/IDE Speed=27MHz")["SD/IDE-EXI Speed"], "32MHz")
+        self.assertEqual(self.global_file("SD/IDE-EXI Speed=16MHz")["SD/IDE-EXI Speed"], "16MHz")
+        self.assertEqual(self.global_file("WIZnet W5500 Speed=27MHz")["WIZnet W5500 Speed"], "32MHz")
+        self.assertEqual(self.global_file("WIZnet W5500 Speed=16MHz")["WIZnet W5500 Speed"], "16MHz")
+
+    def test_dts_sound_clamps_to_stereo_for_incompatible_ave(self):
+        for ave in ("AVE N-DOL", "AVE P-DOL", "AVE-RVL"):
+            # Regardless of key order, DTS Digital Surround clamps to Stereo.
+            first = self.global_file(f"System Sound=DTS Digital Surround\r\nAVECompat={ave}\r\n")
+            second = self.global_file(f"AVECompat={ave}\r\nSystem Sound=DTS Digital Surround\r\n")
+            self.assertEqual(first["System Sound"], "Stereo", ave)
+            self.assertEqual(second["System Sound"], "Stereo", ave)
+        for ave in ("CMPV-DOL", "GCDigital", "GCVideo"):
+            kept = self.global_file(f"AVECompat={ave}\r\nSystem Sound=DTS Digital Surround\r\n")
+            self.assertEqual(kept["System Sound"], "DTS Digital Surround", ave)
 
     def test_the_cube_is_infinite_unless_the_file_says_classic(self):
         # Setup > Console > Cube: a file without the key, or with any other

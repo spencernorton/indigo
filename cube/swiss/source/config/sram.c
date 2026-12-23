@@ -62,7 +62,7 @@ void refreshSRAM(SwissSettings *settings)
 	if (settings->sramLanguage > SYS_LANG_ENGLISH_US)
 		settings->sramLanguage = SYS_LANG_ENGLISH;
 	settings->sramProgressive = SYS_GetProgressiveScan();
-	settings->sramStereo = SYS_GetSoundMode();
+	settings->sramSound = SYS_GetSoundMode();
 	settings->sramVideo = SYS_GetVideoMode();
 
 	syssramex *sramex = __SYS_LockSramEx();
@@ -82,7 +82,7 @@ void updateSRAM(SwissSettings *settings, bool syncSram)
 	SYS_SetTAUCalibration(settings->sramTemperature);
 	SYS_SetLanguage(settings->sramLanguage);
 	SYS_SetProgressiveScan(settings->sramProgressive);
-	SYS_SetSoundMode(settings->sramStereo);
+	SYS_SetSoundMode(settings->sramSound ? SYS_SOUND_STEREO : SYS_SOUND_MONO);
 	SYS_SetVideoMode(settings->sramVideo);
 
 	bool writeSram = false;

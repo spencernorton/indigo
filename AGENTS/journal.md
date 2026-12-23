@@ -1,3 +1,18 @@
+## 2026-12-23 — Sync Swiss through 12c94ed3 (System Sound, EXI/W5500 Auto parity, Redump)
+
+Move `UPSTREAM` from `bb71b939` to `12c94ed3` (`a77c5662`, `ca5c78aa`,
+`795f5b49`, `ef3c778d`, `b9475bb6`, `12c94ed3`) while staying on the
+pinned `libogc2 r2515.b9d6dbd` SDK. Take the `QUIRK_EXI_SPEED` degraded
+EXI speed fix (`deviceHandler-FAT.c`, `swiss.c`), 7 Redump title-casing
+updates (`nkit.c`), and `SD/IDE-EXI Speed` / `WIZnet W5500 Speed` INI
+fallback inversion (`config.c`), harmonizing `w5500Speed` onto
+`EXI_SPEED16MHZ`/`EXI_SPEED32MHZ` (`27 MHz (Auto)` / `13.5 MHz`) with
+`W5500_SPEED_MHZ` env import/export and seamless migration of legacy
+`Auto` INI values. Adopt 5-mode **System Sound** (`sramSound`,
+`AUDIO_SOUND_MODE`, `info.c`, `sram.c`, `settings.c`), `wait_press_AB()`
+warning cancellations, AVE clamp for `DTS_SOUND`, and the Indigo 3-line
+DTS confirmation warning on Save.
+
 ## 2026-12-19 — Sync Swiss through bb71b939 (EXI speed enums and UPSTREAM parity)
 
 Move `UPSTREAM` from `2ff1dcc9` to `bb71b939` (`3090695b` and `bb71b939`)
