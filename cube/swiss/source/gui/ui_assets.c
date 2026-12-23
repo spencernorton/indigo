@@ -36,6 +36,10 @@
 #include "ui_artwork_reader.h"
 
 #ifdef UI_ASSETS_HOST_BUILD
+#ifdef UI_ASSETS_HOST_THREADS
+#include <unistd.h>
+extern void uiAssetsHostLifecycleContended(void);
+#endif
 
 /* GX constants mirrored from libogc for the host build. */
 #ifdef UI_ASSETS_HOST_REQUIRE_SYNC
@@ -178,6 +182,7 @@ typedef struct {
 	u8 *srArena;       /* at most one carousel window, independently assigned */
 	u32 srReuseAt[UI_ASSETS_WINDOW];
 	bool srAllocFailed;
+	bool srBusy;
 	u8 *index;         /* recordCount * PAK_RECORD_SIZE raw big-endian records */
 	u32 recordCount;
 	u32 dataOffset;
@@ -230,6 +235,33 @@ _Static_assert(UI_DISCS_BYTES == UI_DISCS_SIZE * UI_DISCS_SIZE / 2,
 static uiAssetsCache_t posters = { .shape = &posterShape };
 static uiAssetsCache_t stills = { .shape = &stillShape };
 static uiAssetsCache_t discs = { .shape = &discShape };
+/* Module-level suspension depth: outlives individual cache Init/Dispose. */
+static unsigned srSuspendDepth;
+/* Immortal module-level lifecycle lock serializing cache sync-binding setup
+ * and teardown (cacheInit/cacheDispose) against UIAssets_SuspendSuperRes().
+ * Strict lock order: srLifecycleLock -> c->sync (_videomutex). */
+static unsigned char srLifecycleLock;
+
+static void srLifecycleEnter(void) {
+	while (__atomic_test_and_set(&srLifecycleLock, __ATOMIC_ACQUIRE)) {
+#if defined(UI_ASSETS_HOST_BUILD) && defined(UI_ASSETS_HOST_THREADS)
+		uiAssetsHostLifecycleContended();
+#endif
+#if !defined(UI_ASSETS_HOST_BUILD) || defined(UI_ASSETS_HOST_THREADS)
+		usleep(1000);
+#endif
+	}
+}
+
+static void srLifecycleLeave(void) {
+	__atomic_clear(&srLifecycleLock, __ATOMIC_RELEASE);
+}
+
+#ifdef UI_ASSETS_TARGET_PATH
+static bool srIsSuspended(void) {
+	return __atomic_load_n(&srSuspendDepth, __ATOMIC_ACQUIRE) != 0u;
+}
+#endif
 
 /* Menu-thread-only critical-section entry/exit. Video APIs never call
  * these: their caller already owns the lock. */
@@ -731,8 +763,10 @@ static s32 cacheInit(uiAssetsCache_t *c, const uiAssetsSource_t *source,
 #ifndef UI_ASSETS_HOST_BUILD
 		usleep(UI_ASSETS_EVICT_QUARANTINE_MS * 1000u);
 #endif
-		u8 *old = c->arena, *enhanced = c->srArena;
+		u8 *old, *enhanced;
 		syncLock(c);
+		old = c->arena;
+		enhanced = c->srArena;
 		c->arena = c->srArena = NULL;
 		c->arenaReady = c->srAllocFailed = false;
 		syncUnlock(c);
@@ -751,10 +785,12 @@ static s32 cacheInit(uiAssetsCache_t *c, const uiAssetsSource_t *source,
 	/* Bind once, immediately before the first publication. Cancel keeps the
 	 * binding alive, so every re-Init must present the identical callbacks
 	 * and context. Only DisposeAfterVideoStop clears it. */
+	srLifecycleEnter();
 	if (!c->syncBound) {
 		c->sync = requestedSync;
 		c->syncBound = true;
 	}
+	srLifecycleLeave();
 
 	syncLock(c);
 	c->shape = shape;
@@ -836,23 +872,57 @@ static void assignEnhanced(uiAssetsCache_t *c) {
 }
 
 static bool needsEnhanced(const uiAssetsCache_t *c, const uiAssetSlot_t *s) {
-	return s->srIndex && !s->srBuilt && !c->srAllocFailed && UI540_Active();
+	return s->srIndex && !s->srBuilt && !c->srAllocFailed && UI540_Active() &&
+	       !srIsSuspended();
 }
 
 /* Single poll owner. Allocate and filter without holding the video lock.
  * The caller rechecks ownership before publishing the resulting pointer. */
 static u8 *enhance(uiAssetsCache_t *c, const u8 *source, u8 owner) {
 	const uiAssetsShape_t *shape = c->shape;
-	if (!c->srArena) {
+	u8 *out = NULL;
+	bool needAlloc = false;
+
+	syncLock(c);
+	if (srIsSuspended() || !c->packOpen) {
+		syncUnlock(c);
+		return NULL;
+	}
+	if (c->srArena) {
+		out = c->srArena + (size_t)(owner - 1) * shape->srBytes;
+		c->srBusy = true;
+	} else {
+		needAlloc = true;
+	}
+	syncUnlock(c);
+
+	if (needAlloc) {
 		u8 *pool = UIA_ALLOC_ALIGNED32(enhancedCount(shape) * shape->srBytes);
 		syncLock(c);
+		if (!pool) {
+			c->srAllocFailed = true;
+			syncUnlock(c);
+			return NULL;
+		}
+		if (srIsSuspended() || !c->packOpen || c->srArena != NULL) {
+			syncUnlock(c);
+			UIA_FREE(pool);
+			return NULL;
+		}
 		c->srArena = pool;
-		c->srAllocFailed = !pool;
+		c->srAllocFailed = false;
+		out = c->srArena + (size_t)(owner - 1) * shape->srBytes;
+		c->srBusy = true;
 		syncUnlock(c);
-		if (!pool) return NULL;
 	}
-	u8 *out = c->srArena + (size_t)(owner - 1) * shape->srBytes;
+
 	buildSuperResTexture(shape, source, out);
+
+	syncLock(c);
+	c->srBusy = false;
+	if (srIsSuspended() || !c->packOpen || c->srArena == NULL)
+		out = NULL;
+	syncUnlock(c);
 	return out;
 }
 
@@ -1039,7 +1109,9 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 				syncUnlock(c);
 				u8 *data = enhance(c, source, owner);
 				syncLock(c);
-				if (data && c->packOpen && best->state == SLOT_READY &&
+				if (data && c->packOpen && c->srArena &&
+				    !srIsSuspended() &&
+				    best->state == SLOT_READY &&
 				    best->generation == gen && best->srIndex == owner)
 					publishEnhanced(best, shape, data);
 				for (i = 0; i < shape->slotCount && !pending; i++)
@@ -1098,7 +1170,9 @@ static bool cachePoll(uiAssetsCache_t *c, u32 maxBytes) {
 	    slot->generation == job.generation && slot->recordPos == job.recordPos) {
 		if (loadOk && finished) {
 #ifdef UI_ASSETS_TARGET_PATH
-			if (enhanced && owner == slot->srIndex)
+			if (enhanced && c->srArena &&
+			    !srIsSuspended() &&
+			    owner == slot->srIndex)
 				publishEnhanced(slot, shape, enhanced);
 			else
 #endif
@@ -1224,16 +1298,22 @@ static void cacheCancel(uiAssetsCache_t *c) {
 }
 
 static s32 cacheDispose(uiAssetsCache_t *c) {
-	u8 *oldArena;
+	u8 *oldArena, *oldSrArena;
 	int i;
 
 	UIArtworkReader_Stop();
 	/* Disposal never acquires the video mutex: its caller has already stopped
 	 * the video thread and may already have destroyed the video mutex. The
-	 * live-mutex Cancel step must have unpublished and freed the index. */
-	if (c->packOpen || c->index != NULL)
+	 * live-mutex Cancel step must have unpublished and freed the index.
+	 * srLifecycleLock drains any concurrent UIAssets_SuspendSuperRes() before
+	 * clearing c->sync so DrawShutdown() can safely destroy _videomutex after
+	 * all three caches dispose. */
+	srLifecycleEnter();
+	if (c->packOpen || c->index != NULL) {
+		srLifecycleLeave();
 		return UI_ASSETS_ERR_STATE;
-	u8 *oldSrArena = c->srArena;
+	}
+	oldSrArena = c->srArena;
 	oldArena = c->arena;
 	c->arena = NULL;
 	c->srArena = NULL;
@@ -1246,6 +1326,7 @@ static s32 cacheDispose(uiAssetsCache_t *c) {
 		c->slots[i].quarantineUntil = 0;
 		c->slots[i].data = NULL;
 		c->slots[i].srIndex = 0;
+		c->slots[i].srBuilt = false;
 		memset(&c->slots[i].tex, 0, sizeof(c->slots[i].tex));
 	}
 	memset(&c->src, 0, sizeof(c->src));
@@ -1253,8 +1334,9 @@ static s32 cacheDispose(uiAssetsCache_t *c) {
 	c->dataOffset = 0;
 	c->fileLength = 0;
 	c->nowMs = NULL;
-	memset(&c->sync, 0, sizeof(c->sync));
 	c->syncBound = false;
+	memset(&c->sync, 0, sizeof(c->sync));
+	srLifecycleLeave();
 	if (oldArena)
 		UIA_FREE(oldArena);
 	if (oldSrArena)
@@ -1391,6 +1473,75 @@ void UIAssets_PauseReads(void)
 	UIArtworkReader_Stop();
 }
 
+void UIAssets_SuspendSuperRes(void (*waitGpu)(void))
+{
+	uiAssetsCache_t *caches[] = {&posters, &stills, &discs};
+	u8 *detached[3] = {NULL, NULL, NULL};
+	bool released = false;
+
+	__atomic_fetch_add(&srSuspendDepth, 1u, __ATOMIC_ACQ_REL);
+	UIArtworkReader_Stop();
+	for (unsigned k = 0; k < 3u; k++) {
+		uiAssetsCache_t *c = caches[k];
+		srLifecycleEnter();
+		if (!c->syncBound) {
+			srLifecycleLeave();
+			continue;
+		}
+		syncLock(c);
+#if !defined(UI_ASSETS_HOST_BUILD) || defined(UI_ASSETS_HOST_THREADS)
+		while (c->srBusy) {
+			syncUnlock(c);
+			usleep(1000);
+			syncLock(c);
+		}
+#endif
+		if (c->srArena != NULL) {
+			for (int i = 0; i < c->shape->slotCount; i++) {
+				uiAssetSlot_t *slot = &c->slots[i];
+				if (slot->state == SLOT_READY && slot->srBuilt && slot->data != NULL)
+					publishCompressed(slot, c->shape);
+				else
+					slot->srBuilt = false;
+			}
+			detached[k] = c->srArena;
+			c->srArena = NULL;
+			c->srAllocFailed = false;
+			released = true;
+		}
+		syncUnlock(c);
+		srLifecycleLeave();
+	}
+	if (released) {
+		/* Wait for the GX-owning renderer to complete a post-detachment frame
+		 * before freeing the detached super-res texels. */
+		if (waitGpu != NULL) waitGpu();
+		for (unsigned k = 0; k < 3u; k++) {
+			if (detached[k] != NULL)
+				UIA_FREE(detached[k]);
+		}
+	}
+}
+
+void UIAssets_ResumeSuperRes(void)
+{
+	unsigned cur = __atomic_load_n(&srSuspendDepth, __ATOMIC_ACQUIRE);
+	while (cur > 0u &&
+	       !__atomic_compare_exchange_n(&srSuspendDepth, &cur, cur - 1u, false,
+	                                    __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+		;
+}
+
+void UIAssets_LockLifecycle(void)
+{
+	srLifecycleEnter();
+}
+
+void UIAssets_UnlockLifecycle(void)
+{
+	srLifecycleLeave();
+}
+
 bool UIAssets_PollVisible(bool includeStills, bool includeDiscs)
 {
 	if(UIArtworkReader_Blocked()) return false;
@@ -1409,7 +1560,7 @@ bool UIAssets_PollVisible(bool includeStills, bool includeDiscs)
 		(includeDiscs && cachePending(&discs));
 	if(safe && (pending || UIArtworkReader_Running()) &&
 		UIArtworkReader_Start(readVisible, NULL)) {
-		UIArtworkReader_Wake();
+		if(pending) UIArtworkReader_Wake();
 		return pending;
 	}
 	return !UIArtworkReader_Blocked() && pollVisible(includeStills, includeDiscs);

@@ -1,3 +1,26 @@
+## 2026-12-23 — Harden wiiload, console lab restart and 540p60 shutdown handoff
+
+Fix three classes of handoff failures observed when uploading a DOL or
+restarting from 540p60 Library / Jewel Case layouts:
+
+- Acquire `srLifecycleLock -> _videomutex -> __env_lock -> __malloc_lock`
+  in fixed order before `LWP_SuspendThread(main_thread)` in `wiiload.c`
+  and `lab.c`, and increase `tcp_thread`, `usb_thread`, and `labThread`
+  stacks to 32 KiB (up from 8 KiB / 16 KiB defaults) for zlib/FatFs teardown headroom.
+- Add `UIAssets_SuspendSuperRes()` / `UIAssets_ResumeSuperRes()` with a
+  module-level atomic depth counter and `srLifecycleLock` so derived 540p
+  RGB565 poster pools revert to resident CMPR texels and free before
+  `wiiload_read()` allocates the DOL buffer (leveraging `videoUpdate()`'s
+  `GX_DrawDone()`-before-unlock invariant on every exit path). Stop
+  `UIAssets_PollVisible()` from waking `readerThread` when no work is
+  pending.
+- Split 540p teardown in `DrawShutdown()` into `UI540_Disarm()` (under
+  `_videomutex`) + `UI540_WaitDisarmed()` (joining `watchdog_thread`
+  with linearizable `watchdog_commit` + `RESETTING` arbitration and CAS
+  for `TRIAL -> KEPT` and `FALLBACK_ARMING -> FALLBACK`) and
+  `UI540_FinishShutdown()` after `video_thread` joins and artwork arenas
+  free, with fail-closed recovery if saved-mode watchdog creation fails.
+
 ## 2026-12-23 — Sync Swiss through 12c94ed3 (System Sound, EXI/W5500 Auto parity, Redump)
 
 Move `UPSTREAM` from `bb71b939` to `12c94ed3` (`a77c5662`, `ca5c78aa`,

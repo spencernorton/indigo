@@ -17,8 +17,12 @@
  * with Swiss.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <envlock.h>
+#include <reent.h>
 #include <gccore.h>
 #include <malloc.h>
+extern void __malloc_lock(struct _reent *ptr);
+extern void __malloc_unlock(struct _reent *ptr);
 #include <network.h>
 #include <ogc/mutex.h>
 #include <stdbool.h>
@@ -54,6 +58,7 @@ typedef int wiiload_read_function_t(int, void *, size_t);
 #define WIILOAD_MAX_DEFLATE (WIILOAD_MAX_IMAGE + 65536u)
 #define WIILOAD_CLI_SLOT 0x400u
 #define WIILOAD_IDLE_SECONDS 10
+#define WIILOAD_STACK_SIZE (32u * 1024u)
 static mutex_t upload_mutex = LWP_MUTEX_NULL;
 
 static lwp_t main_thread = LWP_THREAD_NULL;
@@ -288,12 +293,17 @@ bool wiiload_image_valid(const u8 *image, size_t size, bool raw)
 	return entryFound;
 }
 
-/* Acquire the video mutex before suspending its possible owner. The upload
- * cannot strand that owner while its progress or shutdown waits for it. */
+/* Acquire video, environment and allocator locks in fixed order
+ * (_videomutex -> __env_lock -> __malloc_lock) before suspending main_thread
+ * so handoff and shutdown cannot deadlock on a stranded lock owner. */
 static void wiiload_suspend_main(void *unused)
 {
 	(void)unused;
+	__env_lock(NULL);
+	__malloc_lock(NULL);
 	LWP_SuspendThread(main_thread);
+	__malloc_unlock(NULL);
+	__env_unlock(NULL);
 }
 
 static void wiiload_handler(int sd, wiiload_read_function_t read, const char *message, const char *host)
@@ -314,6 +324,9 @@ static void wiiload_handler(int sd, wiiload_read_function_t read, const char *me
 	int priority = LWP_SetThreadPriority(LWP_THREAD_NULL, LWP_PRIO_NORMAL);
 	bool suspended = false;
 	uiDrawObj_t *progress = DrawPublish(DrawProgressBar(false, 0, message));
+	/* Release derived 540p super-res caches before allocating the DOL buffer
+	 * so uploads succeed cleanly from 540p60 Library/Jewel Case layouts. */
+	DrawGameflowSuspendSuperRes();
 	void *buffer = wiiload_read(sd, header.deflate_size, header.inflate_size, read, progress);
 	void *args = buffer ? wiiload_read_args(sd, header.args_size, read) : NULL;
 	if (header.args_size != 0u && args == NULL) {
@@ -339,7 +352,10 @@ static void wiiload_handler(int sd, wiiload_read_function_t read, const char *me
 	bool resetOnLoadFailure = false;
 	if (buffer) {
 		DrawGameflowBlockPosters();
+		/* Strict lock order: srLifecycleLock -> _videomutex -> __env_lock -> __malloc_lock. */
+		DrawGameflowLockAssetLifecycle();
 		DrawWithVideoLocked(wiiload_suspend_main, NULL);
+		DrawGameflowUnlockAssetLifecycle();
 		suspended = true;
 		setenv("WIILOAD", host, 1);
 		// Stop the shared MP3 decoder before sidestep resets AESND's ARAM.
@@ -373,6 +389,7 @@ static void wiiload_handler(int sd, wiiload_read_function_t read, const char *me
 		DrawGameflowUnblockPosters();
 		LWP_ResumeThread(main_thread);
 	}
+	DrawGameflowResumeSuperRes();
 	LWP_SetThreadPriority(LWP_THREAD_NULL, priority);
 	LWP_MutexUnlock(upload_mutex);
 }
@@ -444,7 +461,7 @@ static void init_wiiload(void)
 void init_wiiload_tcp_thread(void)
 {
 	if (net_initialized && tcp_thread == LWP_THREAD_NULL)
-		LWP_CreateThread(&tcp_thread, tcp_thread_func, NULL, NULL, 0, LWP_PRIO_NORMAL);
+		LWP_CreateThread(&tcp_thread, tcp_thread_func, NULL, NULL, WIILOAD_STACK_SIZE, LWP_PRIO_NORMAL);
 	/* Indigo: the network is up, so the console lab starts too (gui/lab.c). */
 	if (net_initialized)
 		lab_start();
@@ -452,7 +469,7 @@ void init_wiiload_tcp_thread(void)
 
 void init_wiiload_usb_thread(void *arg)
 {
-	LWP_CreateThread(&usb_thread, usb_thread_func, arg, NULL, 0, LWP_PRIO_LOWEST);
+	LWP_CreateThread(&usb_thread, usb_thread_func, arg, NULL, WIILOAD_STACK_SIZE, LWP_PRIO_LOWEST);
 }
 
 /* Indigo: the console lab's POST /reset runs an upload's hand-off too

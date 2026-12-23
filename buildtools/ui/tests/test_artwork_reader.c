@@ -115,6 +115,8 @@ void *uiAssetsHostAllocAligned32(u32 size)
 }
 void uiAssetsHostFree(void *ptr) { assert(!atomic_load(&activeReads)); atomic_fetch_sub(&allocations, 1u); free(ptr); }
 void uiAssetsHostFlush(void *ptr, u32 size) { assert(!videoHeld && ptr && size); }
+static atomic_uint lifecycleContended;
+void uiAssetsHostLifecycleContended(void) { atomic_fetch_add(&lifecycleContended, 1u); }
 
 typedef struct { u8 *data; u32 size, bytes, count; atomic_uint reads; bool threadSafe; } pack_t;
 static void be16(u8 *p, u16 n) { p[0] = (u8)(n >> 8); p[1] = (u8)n; }
@@ -189,6 +191,11 @@ static void openPack(pack_t *p, unsigned kind, bool safe, bool synchronized)
 	request[kind](ids, (int)p->count, 0);
 }
 
+#ifdef UI_ASSETS_HOST_REQUIRE_SYNC
+static atomic_bool active540;
+bool UI540_Active(void) { return atomic_load(&active540); }
+#endif
+
 static bool ready(pack_t *p, unsigned kind, unsigned index)
 {
 	uiPosterHandle_t handle;
@@ -199,7 +206,7 @@ static bool ready(pack_t *p, unsigned kind, unsigned index)
 	lock(NULL);
 	query[kind](id, 6u, false, &handle);
 	GXTexObj *texture = peek[kind](handle);
-	if(texture) assert(!memcmp(texture->data,
+	if(texture && texture->format == 14u) assert(!memcmp(texture->data,
 		p->data + 64u + p->count * 32u + index * p->bytes, p->bytes));
 	unlock(NULL);
 	return texture != NULL;
@@ -415,17 +422,189 @@ static void benchmark(unsigned hz, bool background)
 	closePacks(); free(p.data);
 }
 
+#ifdef UI_ASSETS_HOST_REQUIRE_SYNC
+typedef struct {
+	pthread_mutex_t mutex;
+	atomic_bool live;
+} dynSyncCtx_t;
+
+static void dynLock(void *ctx)
+{
+	dynSyncCtx_t *d = ctx;
+	assert(atomic_load(&d->live));
+	assert(pthread_mutex_lock(&d->mutex) == 0);
+}
+
+static void dynUnlock(void *ctx)
+{
+	dynSyncCtx_t *d = ctx;
+	assert(atomic_load(&d->live));
+	assert(pthread_mutex_unlock(&d->mutex) == 0);
+}
+
+static atomic_bool lifecycleGo, lifecycleDone;
+static atomic_uint waitGpuCalls;
+
+static void testWaitGpu(void)
+{
+	assert(!videoHeld);
+	atomic_fetch_add(&waitGpuCalls, 1u);
+}
+
+static void *suspendLifecycleWorker(void *unused)
+{
+	(void)unused;
+	while(!atomic_load(&lifecycleDone)) {
+		if(!atomic_load(&lifecycleGo)) {
+			usleep(50);
+			continue;
+		}
+		UIAssets_SuspendSuperRes(testWaitGpu);
+		UIAssets_ResumeSuperRes();
+	}
+	return NULL;
+}
+
+typedef struct {
+	atomic_bool acquired;
+	atomic_bool released;
+} handoffLifecycleGate_t;
+
+static void *handoffAcquiringWorker(void *arg)
+{
+	handoffLifecycleGate_t *g = arg;
+	UIAssets_LockLifecycle();
+	assert(atomic_load(&g->released));
+	atomic_store(&g->acquired, true);
+	UIAssets_UnlockLifecycle();
+	return NULL;
+}
+
+static void handoffWaitsForLifecycleLock(void)
+{
+	pack_t sp = makePack(0, 4);
+	char ids[4][8];
+	for(unsigned i = 0; i < 4u; i++) gameId(ids[i], i);
+	uiAssetsSource_t src = {.read = readPack, .size = sp.size, .ctx = &sp, .nowMs = nowMs, .threadSafe = false};
+	assert(UIAssets_Init(&src, &syncPair) == UI_ASSETS_OK);
+	UIAssets_RequestWindow(ids, 4, 0);
+	while(UIAssets_PollStep()) {}
+
+	handoffLifecycleGate_t g;
+	atomic_init(&g.acquired, false);
+	atomic_init(&g.released, false);
+	atomic_store(&lifecycleContended, 0u);
+
+	/* Main holds srLifecycleLock; spawn handoff and wait deterministically for
+	 * the real contention path inside srLifecycleEnter() before releasing. */
+	UIAssets_LockLifecycle();
+	pthread_t handoffSim;
+	assert(pthread_create(&handoffSim, NULL, handoffAcquiringWorker, &g) == 0);
+	u64 deadline = nowUs() + 2000000u;
+	while(atomic_load(&lifecycleContended) == 0u && nowUs() < deadline)
+		usleep(100);
+	assert(atomic_load(&lifecycleContended) > 0u);
+	assert(!atomic_load(&g.acquired));
+	atomic_store(&g.released, true);
+	UIAssets_UnlockLifecycle();
+
+	assert(pthread_join(handoffSim, NULL) == 0);
+	assert(atomic_load(&g.acquired));
+	/* Now handoff reaches DrawShutdown() -> Cancel + Dispose cleanly without stranding srLifecycleLock. */
+	UIAssets_CancelForDeviceChange();
+	assert(UIAssets_DisposeAfterVideoStop() == UI_ASSETS_OK);
+	free(sp.data);
+}
+
+static void suspendVsDisposeLifecycle(void)
+{
+	pack_t sp = makePack(0, 6);
+	char ids[6][8];
+	for(unsigned i = 0; i < 6u; i++) gameId(ids[i], i);
+	uiAssetsSource_t src = {.read = readPack, .size = sp.size, .ctx = &sp, .nowMs = nowMs, .threadSafe = false};
+	atomic_store(&active540, true);
+	atomic_store(&readDelayUs, 0u);
+	atomic_store(&lifecycleGo, false);
+	atomic_store(&lifecycleDone, false);
+	atomic_store(&waitGpuCalls, 0u);
+
+	pthread_t suspender;
+	assert(pthread_create(&suspender, NULL, suspendLifecycleWorker, NULL) == 0);
+
+	for(unsigned iter = 0; iter < 30u; iter++) {
+		dynSyncCtx_t *d = calloc(1u, sizeof(*d));
+		assert(d != NULL);
+		assert(pthread_mutex_init(&d->mutex, NULL) == 0);
+		atomic_store(&d->live, true);
+		uiAssetsSync_t dynSync = {dynLock, dynUnlock, d};
+
+		assert(UIAssets_Init(&src, &dynSync) == UI_ASSETS_OK);
+		UIAssets_RequestWindow(ids, 6, 0);
+		while(UIAssets_PollStep()) {}
+
+		/* Race SuspendSuperRes() directly against Cancel + Dispose + mutex destroy. */
+		atomic_store(&lifecycleGo, true);
+		if(iter & 1u) usleep(100);
+		UIAssets_CancelForDeviceChange();
+		assert(UIAssets_DisposeAfterVideoStop() == UI_ASSETS_OK);
+		/* Immediately mark the video mutex dead and free it, mirroring DrawShutdown(). */
+		atomic_store(&d->live, false);
+		assert(pthread_mutex_destroy(&d->mutex) == 0);
+		free(d);
+		atomic_store(&lifecycleGo, false);
+		usleep(100);
+	}
+
+	atomic_store(&lifecycleDone, true);
+	assert(pthread_join(suspender, NULL) == 0);
+	atomic_store(&active540, false);
+	free(sp.data);
+}
+#endif
+
 int main(int argc, char **argv)
 {
 	(void)argv;
 	menu = pthread_self();
 	independentAndHidden();
-	fallback(false, true, 0); fallback(true, false, 0);
+	fallback(false, true, 0);
+#ifndef UI_ASSETS_HOST_REQUIRE_SYNC
+	fallback(true, false, 0);
+#endif
 	for(unsigned i = 1; i <= 3; i++) fallback(true, true, i);
 	for(unsigned i = 0; i < 6; i++) drain(i);
 	churn();
 	corrupt();
 	handoff();
+#ifdef UI_ASSETS_HOST_REQUIRE_SYNC
+	{
+		pack_t sp = makePack(0, 12);
+		atomic_store(&active540, true);
+		openPack(&sp, 0, true, true);
+		atomic_store(&videoStop, false);
+		atomic_store(&readDelayUs, 200u);
+		pthread_t video;
+		assert(pthread_create(&video, NULL, observeTextures, &sp) == 0);
+		UIAssets_PollVisible(false, false);
+		for(unsigned round = 0; round < 12u; round++) {
+			usleep(2000);
+			UIAssets_SuspendSuperRes(NULL);
+			usleep(1000);
+			UIAssets_ResumeSuperRes();
+			UIAssets_PollVisible(false, false);
+		}
+		awaitReady(&sp, 0, 11u);
+		UIAssets_PauseReads();
+		atomic_store(&videoStop, true);
+		assert(pthread_join(video, NULL) == 0);
+		atomic_store(&readDelayUs, 0u);
+		atomic_store(&active540, false);
+		closePacks();
+		free(sp.data);
+		suspendVsDisposeLifecycle();
+		handoffWaitsForLifecycleLock();
+	}
+#endif
 	if(argc > 1) for(unsigned hz = 50; hz <= 60; hz += 10) {
 		benchmark(hz, false); benchmark(hz, true);
 	}

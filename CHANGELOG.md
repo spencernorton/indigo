@@ -6,6 +6,14 @@ tag on `beta`. The newest changes are at the top until their release is named.
 
 ## Unreleased
 
+- Harden `wiiload`, console-lab restart (`POST /reset`), and 540p60
+  shutdown handoffs: acquire asset-lifecycle, video, environment, and
+  allocator locks in fixed order before suspending `main_thread`, expand
+  `wiiload` and lab thread stacks to 32 KiB, release derived 540p
+  super-resolution poster caches before allocating uploaded DOL buffers,
+  stop idle 60 Hz artwork-reader wakes, and disarm/join the 540p watchdog
+  before restoring 480p timings with freed MEM1.
+
 - Follow upstream Swiss through `12c94ed3`: aligns EXI and WIZnet W5500
   clock settings (`27 MHz (Auto)` / `13.5 MHz`, defaulting non-`16MHz`
   INI values to `32MHz` and exporting `W5500_SPEED_MHZ`), fixes degraded
