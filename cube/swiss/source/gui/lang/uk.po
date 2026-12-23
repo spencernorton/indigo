@@ -6731,8 +6731,30 @@ msgid "WIZnet W5500 Speed:"
 msgstr "Швидкість WIZnet W5500:"
 
 #: cube/swiss/source/gui/settings.c:222
-msgid "WIZnet W5500 Speed:\n\nAuto keeps the loader setting. Try 13.5 MHz if 27 MHz stalls.\nSave and restart to apply. SD and IDE speeds stay unchanged."
-msgstr "Швидкість WIZnet W5500:\n\nАвто зберігає параметр завантажувача. Якщо на 27 МГц\nє затримки, спробуйте 13,5 МГц. Збережіть зміни й\nперезапустіть Indigo. Швидкості SD і IDE не змінюються."
+msgid "WIZnet W5500 Speed:\n\n27 MHz (Auto) falls back to 13.5 MHz if init fails.\nTry 13.5 MHz if 27 MHz stalls. Save and restart to apply.\nSD and IDE speeds stay unchanged."
+msgstr "Швидкість WIZnet W5500:\n\n27 МГц (Авто) переходить на 13,5 МГц у разі збою.\nЯкщо на 27 МГц є затримки, спробуйте 13,5 МГц.\nЗбережіть зміни й перезапустіть Indigo."
+
+#: cube/swiss/source/gui/settings.c:41
+msgid "Dolby Surround"
+msgstr "Dolby Surround"
+
+#: cube/swiss/source/gui/settings.c:41
+msgid "Dolby Pro Logic II"
+msgstr "Dolby Pro Logic II"
+
+#: cube/swiss/source/gui/settings.c:41
+msgid "DTS Digital Surround"
+msgstr "DTS Digital Surround"
+
+#: cube/swiss/source/gui/settings.c:3204
+msgid ""
+"DTS Digital Surround requires compatible audio.\n"
+"Speaker and/or hearing damage may occur.\n"
+"A  USE DTS    B  CANCEL"
+msgstr ""
+"Для DTS Digital Surround потрібна сумісна аудіосистема.\n"
+"Можливе пошкодження динаміків або слуху.\n"
+"A  УВІМКНУТИ DTS    B  СКАСУВАТИ"
 
 #: cube/swiss/source/gui/update.c:1265
 msgid "Finding manuals across Library folders   B  CANCEL"

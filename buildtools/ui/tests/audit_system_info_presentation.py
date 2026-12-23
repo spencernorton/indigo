@@ -164,7 +164,7 @@ for socket in ("PAD_CHAN0", "PAD_CHAN1", "PAD_CHAN2", "PAD_CHAN3"):
 for token in (
     "getDTVStatus()",
     "getRawDTVStatus()",
-    "swissSettings.sramStereo",
+    "swissSettings.sramSound",
     "sramLanguageStr[swissSettings.sramLanguage]",
 ):
     require(token in input_output, f"Input / Output page omits legacy fact {token}")

@@ -167,7 +167,7 @@ typedef struct {
 	int hideFaceLabels;	// 1 = Home shows no face name under the cube; 0 = it shows it (default)
 	int sram60Hz;
 	int sramProgressive;
-	int sramStereo;
+	int sramSound;
 	int initDVDDriveAtStart;
 	int stopMotor;
 	int configAudioBuffer;
@@ -222,7 +222,7 @@ typedef struct {
 	int autoCheats;
 	int igrType;
 	int initNetworkAtStart;
-	int w5500Speed; /* 0 loader default, 1 EXI 16, 2 EXI 32 */
+	int w5500Speed; /* EXI_SPEED16MHZ / EXI_SPEED32MHZ */
 	int aveCompat;
 	int rt4kProfile;
 	u8 configDeviceId;	// see deviceHandler.h
@@ -281,6 +281,16 @@ enum uiColor
 	UI_COLOR_ROSE,
 	UI_COLOR_JET_BLACK,
 	UI_COLOR_MAX
+};
+
+enum sramSound
+{
+	MONO_SOUND=0,
+	STEREO_SOUND,
+	SURROUND_SOUND,
+	DPL2_SOUND,
+	DTS_SOUND,
+	SRAM_SOUND_MAX
 };
 
 enum aveCompat

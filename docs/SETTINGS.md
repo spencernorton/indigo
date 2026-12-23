@@ -169,7 +169,7 @@ most use the same key there.
 | `Hide Face Labels` | `Yes`, `No`. `Yes` shows as Face Labels › Off: Home shows no face name under the cube. | `No` | Face Labels |
 | `Hide On-screen Controls` | `Yes`, `No`. `Yes` shows as On-screen Controls › Off: Home shows no button hints under the cube. Other screens, the Library and the File Browser among them, and Restart's question keep theirs. Y on Home always opens Settings. | `No` | On-screen Controls |
 | `System Boot Mode` | `Default`, `Production`. Any other value means `Default`. | the console's SRAM | System Boot Mode |
-| `System Sound` | `Mono`, `Stereo`. Any other value means `Mono`. | the console's SRAM | System Sound |
+| `System Sound` | `Mono`, `Stereo`, `Dolby Surround`, `Dolby Pro Logic II`, `DTS Digital Surround`. Unknown values leave the current mode unchanged. Hardware SRAM stores Mono vs Stereo; the full mode is exported via `AUDIO_SOUND_MODE`. | the console's SRAM | System Sound |
 | `System Language` | `English`, `German`, `French`, `Spanish`, `Italian`, `Dutch`, `Japanese`, `English (US)` | the console's SRAM | System Language |
 | `Disable PAD Recalibration` | `Yes`, `No`. `Yes` shows as Controller Recalibration › Off. | `No` | Controller Recalibration |
 | `NTPSync` | `No` selects Manual. `Yes` selects Auto and syncs when the network starts. | `No` | Clock Mode |
@@ -192,14 +192,14 @@ These editors work offline without a configuration device. In **Auto**, A opens
 | `Init DVD Drive at startup` | `Yes`, `No` | `No` | Init DVD Drive at startup |
 | `Stop DVD Drive motor` | `Yes`, `No` | `No` | Stop DVD Drive motor |
 | `Configure Audio Buffer` | `Off`, `Auto`, `On` | `On` | Configure Audio Buffer |
-| `SD/IDE-EXI Speed` | `32MHz` (shown as 27 MHz), `16MHz` (shown as 13.5 MHz). Any other value, including `27MHz`, means `16MHz`. | `32MHz` | SD/IDE-EXI Speed |
+| `SD/IDE-EXI Speed` | `32MHz` (shown as 27 MHz (Auto)), `16MHz` (shown as 13.5 MHz). Any value other than `16MHz` means `32MHz`. | `32MHz` | SD/IDE-EXI Speed |
 | `Disable MemCard PRO GameID` | `No`, `Slot A`, `Slot B`, `Slot A&B` | `No` | Disable MemCard PRO GameID |
 
 ### Setup › Network
 
 | Key | Values | Default | On screen |
 | --- | --- | --- | --- |
-| `WIZnet W5500 Speed` | `Auto`, `16MHz`, `32MHz` | `Auto` | WIZnet W5500 Speed. Auto keeps the loader setting. The hardware clocks are 13.5 and 27 MHz. Restart to apply. |
+| `WIZnet W5500 Speed` | `32MHz` (shown as 27 MHz (Auto)), `16MHz` (shown as 13.5 MHz). Any value other than `16MHz` (including legacy `Auto`) means `32MHz`. | `32MHz` | WIZnet W5500 Speed. 27 MHz (Auto) falls back to 13.5 MHz on probe failure; 13.5 MHz forces the slower clock. Restart to apply. |
 | `InitNetwork` | `Yes`, `No` | `No` | Init network at startup |
 | `BBAUseDHCP` | `Yes`, `No` | `Yes` | IPv4 uses DHCP |
 | `BBALocalIP` | An IPv4 address. | empty | IPv4 Address |

@@ -241,6 +241,7 @@ extern char *forceWidescreenStr[];
 extern char *forcePollRateStr[];
 extern char *invertCStickStr[];
 extern char *swapCStickStr[];
+extern char *sramSoundStr[];
 extern char *configAudioBufferStr[];
 extern char *disableMCPGameIDStr[];
 extern char *disableVideoPatchesStr[];

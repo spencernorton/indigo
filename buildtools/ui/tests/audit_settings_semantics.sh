@@ -341,7 +341,7 @@ normalized = re.sub(
     "", normalized, count=1)
 normalized = re.sub(
     r"(?ms)^\t+case SET_W5500_SPEED:\n"
-    r"\t+swissSettings.w5500Speed = \(swissSettings.w5500Speed \+ direction \+ 3\) % 3;\n"
+    r"\t+swissSettings\.w5500Speed \^= 1;\n"
     r"\t+break;\n",
     "", normalized, count=1)
 # Swiss and Apps Video Mode add 540p60 at index 9.
@@ -420,9 +420,10 @@ PY
 }
 
 normalize_show_actions "$FILE" "$TMP/head_show_actions"
-# Saving a new Spotlight or Jewel Case layout can offer its missing pack
-# only on a successful save with an adapter. Discard and failure are unchanged.
-SHOW_ACTIONS_SHA256="a02566c7d57f6610380f8250eae1c2b4446a8872d4e1195ddc348bbe20d73ef8"
+# Saving clamps DTS Digital Surround when AVE Compatibility leaves digital/component
+# modes, confirms newly enabled DTS with A/B before saving, and can offer a missing
+# pack for Spotlight or Jewel Case only on a successful save with an adapter.
+SHOW_ACTIONS_SHA256="b4c4f03f8c0349406c1f0b5d1a6ebb21563e0ccf52d01ca9af7f583e01a00988"
 actual_show_actions=$(shasum -a 256 < "$TMP/head_show_actions" | cut -d' ' -f1)
 if [ "$actual_show_actions" = "$SHOW_ACTIONS_SHA256" ]; then
 	echo "  show actions       B/A/L/R/value semantics match the pinned hash"

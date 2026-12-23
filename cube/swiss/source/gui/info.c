@@ -543,7 +543,7 @@ static void infoDrawInputOutput(uiDrawObj_t *container,
 	infoAddPair(container, 348, 244, 220, "REGION",
 		UISystem_RegionName(infoGetRegion()), 0.70f);
 	infoAddPair(container, 348, 281, 220, "AUDIO",
-		swissSettings.sramStereo ? "STEREO" : "MONO", 0.70f);
+		sramSoundStr[in_range(swissSettings.sramSound, MONO_SOUND, DTS_SOUND) ? swissSettings.sramSound : MONO_SOUND], 0.70f);
 	infoAddPair(container, 348, 318, 220, "LANGUAGE",
 		sramLanguageStr[swissSettings.sramLanguage], 0.70f);
 	infoAddFitted(container, 348, 358, "REOPEN PAGE TO REFRESH", 220, 0.60f,

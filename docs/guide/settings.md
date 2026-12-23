@@ -230,7 +230,7 @@ The Settings tour above predates the Apps Video Mode row.
 | Clock Mode | Choose **Manual** or **Auto** with Left or Right. Press A to open the selected mode. |
 | Clock Position | Where the time sits: **Right** (the top right corner), **Left**, or **Off** to hide it. |
 | Temperature | Where the temperature dial sits, the same way. In the clock's corner it sits nearer the edge, beside the time. |
-| System Sound | The audio output most games use: mono or stereo. |
+| System Sound | The audio output mode: Mono, Stereo, Dolby Surround, Dolby Pro Logic II, or (on digital/component AVE modes) DTS Digital Surround with a confirmation warning on save. |
 | System Language | The language games use, mainly multi-language PAL games. |
 | System Boot Mode | On development hardware, development or production mode. With GC Loader or PicoLoader on a retail console, the default skips the GameCube logo. |
 | Controller Recalibration | Off skips controller recalibration, for controllers that don't follow the standard. |
@@ -269,7 +269,7 @@ Enable **Init network at startup** under Network to sync on launch.
 | Configuration Device | Where `global.ini` is read and saved. Kept in the console's memory once Save & Exit has written the settings there. |
 | Library Path | Where the Library finds your games. **Auto** (the default) opens `/games` on the boot device, or else on the first other storage connected that has one, and starts Home there. Choose a folder (such as `sdc:/games`) to use that one instead: Left and Right step through devices, and A opens a folder chooser where X chooses a folder, Y switches device, and Auto sets it back. |
 | Save Folder | The folder [Memory Cards](memory-cards.md) opens on the SD card, where saves copied off a memory card go unless you open or pick another: a folder on the Configuration Device, `swiss/saves` until you choose another. A lists the folders; X chooses the one that's open. |
-| SD/IDE-EXI Speed | 27 MHz is faster; some SD cards or adapters only work at 13.5 MHz. |
+| SD/IDE-EXI Speed | 27 MHz (Auto) tries 27 MHz and falls back if needed; choose 13.5 MHz for cards or adapters that stall at 27 MHz. |
 | Init DVD Drive at startup | Needed for the eject button on the Panasonic Q when Indigo replaces the IPL. |
 | Stop DVD Drive motor | Stops a disc that is already spinning, as after a save-game exploit. |
 | Configure Audio Buffer | Audio streaming: off, only for discs known to use it, or whenever a disc asks. It takes some of the drive's cache, so loading is slower. |
@@ -282,7 +282,7 @@ Enable **Init network at startup** under Network to sync on launch.
 
 | Setting | What it does |
 | --- | --- |
-| WIZnet W5500 Speed | Auto keeps the loader setting. To compare 13.5 and 27 MHz, save and restart between runs. SD and IDE speeds are independent. |
+| WIZnet W5500 Speed | 27 MHz (Auto) tries 27 MHz and falls back to 13.5 MHz on probe failure; choose 13.5 MHz if 27 MHz stalls. Save and restart to apply. SD and IDE speeds are independent. |
 | Init network at startup | Starts the Broadband Adapter when Indigo starts. |
 | IPv4 uses DHCP, IPv4 Address, Netmask, Gateway | Your router assigns the address, or you set it here. |
 | FSP Host IP, Port, Password, Path MTU | A computer serving your games over FSP. |

@@ -65,6 +65,8 @@ char *forceWidescreenStr[] = {"No", "3D", "2D+3D"};
 char *forcePollRateStr[] = {"No", "VSync", "1000Hz", "500Hz", "350Hz", "300Hz", "250Hz", "200Hz", "150Hz", "150Hz", "120Hz", "120Hz", "100Hz"};
 char *invertCStickStr[] = {"No", "X", "Y", "X&Y"};
 char *swapCStickStr[] = {"No", "X", "Y", "X&Y"};
+char *sramSoundStr[] = {"Mono", "Stereo", "Dolby Surround", "Dolby Pro Logic II", "DTS Digital Surround"};
+_Static_assert(sizeof(sramSoundStr) / sizeof(sramSoundStr[0]) == SRAM_SOUND_MAX, "system sound names drift");
 char *configAudioBufferStr[] = {"Off", "Auto", "On"};
 char *disableMCPGameIDStr[] = {"No", "Slot A", "Slot B", "Slot A&B"};
 char *disableVideoPatchesStr[] = {"None", "Game", "All"};
@@ -219,7 +221,7 @@ static char *tooltips_network[PAGE_NETWORK_MAX+1] = {
 	[SET_UPDATE_STARTUP] = "Startup Updates:\n\nCheck once when Home opens. A newer signed release\ninstalls into a recovery slot and restarts Indigo.",
 	[SET_UPDATE_CHECK] = "Check for updates:\n\nFind a signed release and choose whether to install it.",
 	[SET_UPDATE_SMB] = "Update from SMB share:\n\nRead a signed release from indigo-updates on your\nconfigured SMB share.",
-	[SET_W5500_SPEED] = "WIZnet W5500 Speed:\n\nAuto keeps the loader setting. Try 13.5 MHz if 27 MHz stalls.\nSave and restart to apply. SD and IDE speeds stay unchanged.",
+	[SET_W5500_SPEED] = "WIZnet W5500 Speed:\n\n27 MHz (Auto) falls back to 13.5 MHz if init fails.\nTry 13.5 MHz if 27 MHz stalls. Save and restart to apply.\nSD and IDE speeds stay unchanged.",
 	[SET_CONTENT_INSTALL] = "Install game content:\n\nChoose Small or All layouts. Manuals match games in\nyour Library folders. Indigo signs the list\nand checks every file; files you have are skipped.",
 };
 
@@ -1118,7 +1120,7 @@ static void settingsDescribeRow(int page, int option, ConfigEntry *gameConfig,
 		bool rt4kEnable = in_range(swissSettings.aveCompat, GCDIGITAL_COMPAT, GCVIDEO_COMPAT);
 		switch(option) {
 			case SET_SYS_BOOTMODE: rowCycle(row, "System Boot Mode:", swissSettings.sramBoot ? "Production" : "Default", true); break;
-			case SET_SYS_SOUND: rowCycle(row, "System Sound:", swissSettings.sramStereo ? "Stereo" : "Mono", true); break;
+			case SET_SYS_SOUND: rowCycle(row, "System Sound:", sramSoundStr[in_range(swissSettings.sramSound, MONO_SOUND, DTS_SOUND) ? swissSettings.sramSound : MONO_SOUND], true); break;
 			case SET_SYS_VIDEO: rowCycle(row, "System Video:", sramVideoStr[swissSettings.sramVideo], tvEnable); break;
 			case SET_SCREEN_POS: rowNumber(row, "Screen Position:", "%+i", swissSettings.sramHOffset, true); break;
 			case SET_SYS_DATE:
@@ -1154,8 +1156,9 @@ static void settingsDescribeRow(int page, int option, ConfigEntry *gameConfig,
 			case SET_STOP_MOTOR: rowYesNo(row, "Stop DVD Drive motor:", swissSettings.stopMotor, dvdEnable); break;
 			case SET_AUDIO_BUFFER: rowCycle(row, "Configure Audio Buffer:", configAudioBufferStr[swissSettings.configAudioBuffer], dvdEnable); break;
 			case SET_EXI_SPEED:
-				snprintf(row->text, sizeof(row->text), "%.3g MHz",
-					exiSpeeds[in_range(swissSettings.exiSpeed, EXI_SPEED1MHZ, EXI_SPEED32MHZ) ? swissSettings.exiSpeed : EXI_SPEED16MHZ]);
+				snprintf(row->text, sizeof(row->text), "%.3g MHz%s",
+					exiSpeeds[in_range(swissSettings.exiSpeed, EXI_SPEED1MHZ, EXI_SPEED32MHZ) ? swissSettings.exiSpeed : EXI_SPEED16MHZ],
+					swissSettings.exiSpeed > EXI_SPEED16MHZ ? " (Auto)" : "");
 				rowCycle(row, "SD/IDE-EXI Speed:", row->text, true);
 			break;
 			case SET_AVE_COMPAT: rowCycle(row, "AVE Compatibility:", aveCompatStr[swissSettings.aveCompat], true); break;
@@ -1245,7 +1248,12 @@ static void settingsDescribeRow(int page, int option, ConfigEntry *gameConfig,
 			case SET_UPDATE_STARTUP: rowYesNo(row, "Startup Updates:", !swissSettings.skipStartupUpdates, true); break;
 			case SET_UPDATE_CHECK: rowAction(row, "Check for updates", netEnable); break;
 			case SET_UPDATE_SMB: rowAction(row, "Update from SMB share", netEnable); break;
-			case SET_W5500_SPEED: rowCycle(row, "WIZnet W5500 Speed:", swissSettings.w5500Speed == 1 ? "13.5 MHz" : swissSettings.w5500Speed == 2 ? "27 MHz" : "Auto", true); break;
+			case SET_W5500_SPEED:
+				snprintf(row->text, sizeof(row->text), "%.3g MHz%s",
+					exiSpeeds[in_range(swissSettings.w5500Speed, EXI_SPEED1MHZ, EXI_SPEED32MHZ) ? swissSettings.w5500Speed : EXI_SPEED32MHZ],
+					swissSettings.w5500Speed > EXI_SPEED16MHZ ? " (Auto)" : "");
+				rowCycle(row, "WIZnet W5500 Speed:", row->text, true);
+			break;
 			case SET_CONTENT_INSTALL: rowAction(row, "Install game content", netEnable); break;
 		}
 	}
@@ -1595,7 +1603,14 @@ void settings_toggle(int page, int option, int direction, ConfigEntry *gameConfi
 				swissSettings.sramBoot ^= SYS_BOOT_PRODUCTION;
 			break;
 			case SET_SYS_SOUND:
-				swissSettings.sramStereo ^= SYS_SOUND_STEREO;
+				if(in_range(swissSettings.aveCompat, CMPV_DOL_COMPAT, GCVIDEO_COMPAT)) {
+					swissSettings.sramSound += direction;
+					swissSettings.sramSound = (swissSettings.sramSound + SRAM_SOUND_MAX) % SRAM_SOUND_MAX;
+				}
+				else {
+					swissSettings.sramSound += direction;
+					swissSettings.sramSound = (swissSettings.sramSound + 4) % 4;
+				}
 			break;
 			case SET_SYS_VIDEO:
 				if(swissSettings.aveCompat != AVE_RVL_COMPAT) {
@@ -1750,7 +1765,7 @@ void settings_toggle(int page, int option, int direction, ConfigEntry *gameConfi
 						break;
 					}
 					uiDrawObj_t *msgBox = DrawPublish(DrawMessageBox(D_INFO, txtbuffer));
-					wait_press_A();
+					if(!wait_press_AB()) swissSettings.rt4kOptim ^= 1;
 					DrawDispose(msgBox);
 				}
 			break;
@@ -2049,7 +2064,7 @@ void settings_toggle(int page, int option, int direction, ConfigEntry *gameConfi
 					updateRun(UPDATE_SOURCE_SMB);
 			break;
 			case SET_W5500_SPEED:
-				swissSettings.w5500Speed = (swissSettings.w5500Speed + direction + 3) % 3;
+				swissSettings.w5500Speed ^= 1;
 			break;
 			case SET_CONTENT_INSTALL:
 				if(direction == 0)
@@ -2269,7 +2284,7 @@ void settings_toggle(int page, int option, int direction, ConfigEntry *gameConfi
 		if ((option == SET_DEFAULT_AUDIO_STREAM && swissSettings.emulateAudioStream > 1) ||
 			(option == SET_DEFAULT_EMULATE_ETHERNET && swissSettings.emulateEthernet)) {
 			uiDrawObj_t *msgBox = DrawPublish(DrawMessageBox(D_WARN, "Turning this on globally may cause certain\ngames to crash from resource exhaustion."));
-			wait_press_A();
+			if(!wait_press_AB()) settings_toggle(page, option, direction ? -direction : -1, gameConfig);
 			DrawDispose(msgBox);
 		}
 	}
@@ -2733,6 +2748,7 @@ typedef struct {
 #define PICK_GAME(option, field) {PAGE_GAME, option, true, \
 	offsetof(ConfigEntry, field), sizeof(((ConfigEntry *)0)->field)}
 static const settingsPickerRow_t settingsPickerRows[] = {
+	PICK_SETTING(PAGE_GLOBAL, SET_SYS_SOUND, sramSound),
 	PICK_SETTING(PAGE_GLOBAL, SET_SYS_LANG, sramLanguage),
 	PICK_SETTING(PAGE_GLOBAL, SET_APPS_VIDEOMODE, appsVMode),
 	PICK_SETTING(PAGE_GLOBAL, SET_ENABLE_USBGECKO, enableUSBGecko),
@@ -3197,6 +3213,17 @@ int show_settings_view(int view, int option, ConfigEntry *config) {
 		// Handle all options/buttons here
 		if((btns & BUTTON_A)) {
 			if(option == UISetLayout_RowCount(view)) {
+				if(swissSettings.sramSound == DTS_SOUND && !in_range(swissSettings.aveCompat, CMPV_DOL_COMPAT, GCVIDEO_COMPAT)) {
+					swissSettings.sramSound = STEREO_SOUND;
+				}
+				if(tempSettings.sramSound != swissSettings.sramSound && swissSettings.sramSound == DTS_SOUND) {
+					uiDrawObj_t *warnBox = DrawPublish(DrawMessageBox(D_WARN,
+						"DTS Digital Surround requires compatible audio.\n"
+						"Speaker and/or hearing damage may occur.\n"
+						"A  USE DTS    B  CANCEL"));
+					if(!wait_press_AB()) swissSettings.sramSound = tempSettings.sramSound;
+					DrawDispose(warnBox);
+				}
 				uiDrawObj_t *msgBox = DrawPublish(DrawProgressBar(true, 0, "Saving changes\205"));
 				// Save settings to SRAM
 				swissSettings.sram60Hz = getTVFormat() == VI_EURGB60;

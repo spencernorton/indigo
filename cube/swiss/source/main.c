@@ -264,6 +264,7 @@ int main(int argc, char *argv[])
 	swissSettings.enableUSBGecko = USBGECKO_OFF;
 	swissSettings.igrType = IGR_APPLOADER;
 	swissSettings.exiSpeed = EXI_SPEED32MHZ;
+	swissSettings.w5500Speed = EXI_SPEED32MHZ;
 	swissSettings.uiVMode = 0; 		// Auto UI mode
 	swissSettings.gameVMode = 0;	// Auto video mode
 	swissSettings.lastDTVStatus = getRawDTVStatus();

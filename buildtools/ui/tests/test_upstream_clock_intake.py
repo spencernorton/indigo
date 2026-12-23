@@ -190,19 +190,29 @@ int main(void)
 #include <stdbool.h>
 #include <stdio.h>
 #include <string.h>
-#define GCDIGITAL_COMPAT 2
-#define GCVIDEO_COMPAT 3
+#define AVE_N_DOL_COMPAT 0
+#define CMPV_DOL_COMPAT 2
+#define GCDIGITAL_COMPAT 3
+#define GCVIDEO_COMPAT 4
+#define AVE_RVL_COMPAT 5
 #define USBGECKO_MEMCARD_SLOT_A 1
+#define EXI_SPEED16MHZ 4
+#define EXI_SPEED32MHZ 5
+#define MONO_SOUND 0
+#define STEREO_SOUND 1
+#define DTS_SOUND 4
 #define CODESET 0
 #define in_range(v,a,b) ((v)>=(a)&&(v)<=(b))
 static struct {
- int aveCompat,sramLanguage,enableUSBGecko,waitForUSBGecko,w5500Speed;
+ int aveCompat,sramSound,sramLanguage,enableUSBGecko,waitForUSBGecko,w5500Speed;
  bool rt4kOptim,disableRecalibration,disableRumble;
 } swissSettings;
 static char txtbuffer[256];
-static const char *aveCompatStr[]={"a","b","c","d"};
+static const char *aveCompatStr[]={"AVE N-DOL","AVE P-DOL","CMPV-DOL","GCDigital","GCVideo","AVE-RVL"};
+static const char *sramSoundEnvStr[]={"MONO","STEREO","SURROUND","DPL2","DTS"};
 static const char *sramLanguageEnvStr[]={"en","fr"};
 static int lockDepth,locks,unlocks,operations;
+static const char *expectedSound, *expectedW5500;
 static void __env_lock(void *unused) {
  (void)unused; assert(lockDepth==0);lockDepth++;locks++;
 }
@@ -211,7 +221,8 @@ static void __env_unlock(void *unused) {
 }
 static int setenv(const char *key,const char *value,int replace) {
  assert(lockDepth==1&&replace==1&&key&&value);
- if(!strcmp(key,"W5500_SPEED_MHZ"))assert(!strcmp(value,"16")&&locks==1);
+ if(!strcmp(key,"W5500_SPEED_MHZ"))assert(!strcmp(value,expectedW5500));
+ if(!strcmp(key,"AUDIO_SOUND_MODE"))assert(!strcmp(value,expectedSound));
  operations++;return 0;
 }
 static int unsetenv(const char *key) {
@@ -225,13 +236,23 @@ static void __PADDisableRecalibration(bool v) {(void)v;assert(lockDepth==1);}
 static void __PADDisableRumble(bool v) {(void)v;assert(lockDepth==1);}
 /* ENVIRONMENT PUBLISHER */
 int main(void) {
- swissSettings.w5500Speed=1;
+ swissSettings.aveCompat=AVE_N_DOL_COMPAT;
+ swissSettings.sramSound=DTS_SOUND;
+ swissSettings.w5500Speed=EXI_SPEED16MHZ;
+ expectedSound="STEREO"; expectedW5500="16";
  config_update_environ();
- swissSettings.w5500Speed=2;
- swissSettings.enableUSBGecko=2;swissSettings.rt4kOptim=true;swissSettings.aveCompat=2;
+ swissSettings.aveCompat=GCVIDEO_COMPAT;
+ swissSettings.sramSound=DTS_SOUND;
+ swissSettings.w5500Speed=EXI_SPEED32MHZ;
+ swissSettings.enableUSBGecko=2;swissSettings.rt4kOptim=true;
+ expectedSound="DTS"; expectedW5500="32";
  config_update_environ();
- assert(locks==2&&unlocks==2&&lockDepth==0&&operations==13);
- puts("environment publication: complete lock scope across both settings branches");
+ swissSettings.aveCompat=AVE_RVL_COMPAT;
+ swissSettings.sramSound=DTS_SOUND;
+ expectedSound="STEREO"; expectedW5500="32";
+ config_update_environ();
+ assert(locks==3&&unlocks==3&&lockDepth==0&&operations==24);
+ puts("environment publication: complete lock scope across compatible and clamped settings branches");
 }
 '''
         driver = driver.replace("/* ENVIRONMENT PUBLISHER */", publisher)
@@ -346,20 +367,32 @@ int main(void)
         initializer = function(source, "void config_init_environ()")
         driver = r'''
 #include <assert.h>
+#include <errno.h>
 #include <stdbool.h>
 #include <stdlib.h>
 #include <stdio.h>
 #include <string.h>
-#define AVE_COMPAT_MAX 4
+#define AVE_N_DOL_COMPAT 0
+#define CMPV_DOL_COMPAT 2
+#define GCVIDEO_COMPAT 4
+#define AVE_COMPAT_MAX 6
+#define MONO_SOUND 0
+#define STEREO_SOUND 1
+#define DTS_SOUND 4
+#define SRAM_SOUND_MAX 5
 #define SRAM_LANGUAGE_MAX 2
 #define USBGECKO_MEMCARD_SLOT_A 1
+#define EXI_SPEED16MHZ 4
+#define EXI_SPEED32MHZ 5
 #define CODESET 0
+#define in_range(v,a,b) ((v)>=(a)&&(v)<=(b))
 static struct {
- int aveCompat,sramLanguage,enableUSBGecko,waitForUSBGecko;
+ int aveCompat,sramSound,sramLanguage,enableUSBGecko,waitForUSBGecko,w5500Speed;
  bool cubebootInvoked,hasFlippyDrive,rt4kOptim;
 } swissSettings;
 static char txtbuffer[256];
-static const char *aveCompatStr[]={"a","b","c","d"};
+static const char *aveCompatStr[]={"AVE N-DOL","AVE P-DOL","CMPV-DOL","GCDigital","GCVideo","AVE-RVL"};
+static const char *sramSoundEnvStr[]={"MONO","STEREO","SURROUND","DPL2","DTS"};
 static const char *sramLanguageEnvStr[]={"en","fr"};
 static int tzsets,inits;
 static const char *nl_langinfo(int item) {(void)item;return "UTF-8";}
@@ -373,12 +406,35 @@ static void __SYS_InitTime(void) { assert(getenv("TZ")==NULL); inits++; }
 /* ENVIRON INITIALIZER */
 int main(void) {
  unsetenv("TZ");
+ unsetenv("AVE");
+ unsetenv("AUDIO_SOUND_MODE");
+ unsetenv("W5500_SPEED_MHZ");
+ swissSettings.aveCompat=GCVIDEO_COMPAT;
  config_init_environ();
  assert(tzsets==0&&inits==0);
  setenv("TZ","EST5EDT,M3.2.0,M11.1.0",1);
+ setenv("AUDIO_SOUND_MODE","DPL2",1);
+ setenv("W5500_SPEED_MHZ","16",1);
  config_init_environ();
  assert(getenv("TZ")==NULL&&tzsets==1&&inits==1);
- puts("startup environment: inherited TZ cleared before local-clock refresh");
+ assert(swissSettings.sramSound==3&&swissSettings.w5500Speed==EXI_SPEED16MHZ);
+ setenv("AUDIO_SOUND_MODE","DTS",1);
+ setenv("AVE","GCVideo",1);
+ setenv("W5500_SPEED_MHZ","32",1);
+ config_init_environ();
+ assert(swissSettings.sramSound==DTS_SOUND&&swissSettings.w5500Speed==EXI_SPEED32MHZ);
+ setenv("AVE","AVE N-DOL",1);
+ config_init_environ();
+ assert(swissSettings.sramSound==STEREO_SOUND);
+ /* Malformed, empty, zero, and overflowing W5500_SPEED_MHZ values fall back to 32MHz. */
+ const char *bad[] = {"", "0", "-16", "16junk", "99999999999999999999999", "abc"};
+ for (size_t i = 0; i < sizeof(bad)/sizeof(bad[0]); i++) {
+  swissSettings.w5500Speed = EXI_SPEED16MHZ;
+  setenv("W5500_SPEED_MHZ", bad[i], 1);
+  config_init_environ();
+  assert(swissSettings.w5500Speed == EXI_SPEED32MHZ);
+ }
+ puts("startup environment: inherited TZ cleared, DTS clamped on incompatible AVE, W5500_SPEED_MHZ validated");
 }
 '''
         driver = driver.replace("/* ENVIRON INITIALIZER */", initializer)
