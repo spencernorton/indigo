@@ -175,10 +175,10 @@ def about(out: Path) -> None:
 
 def lab(out: Path) -> None:
     # Console lab requests as curl sends them, and LogHost settings.
-    (out / "xfb").write_bytes(b"GET /xfb HTTP/1.1\r\nHost: 192.168.1.135:4300\r\nUser-Agent: curl/8.7.1\r\nAccept: */*\r\n\r\n")
+    (out / "xfb").write_bytes(b"GET /xfb HTTP/1.1\r\nHost: 192.0.2.35:4300\r\nUser-Agent: curl/8.7.1\r\nAccept: */*\r\n\r\n")
     (out / "press").write_bytes(b"POST /pad?press=A,Right&hold=150 HTTP/1.1\r\nHost: cube\r\nX-Lab: 1\r\nContent-Length: 0\r\n\r\n")
     (out / "reset-no-header").write_bytes(b"POST /reset HTTP/1.1\r\nHost: cube\r\n\r\n")
-    (out / "log-host").write_bytes(b"192.168.1.57:4405")
+    (out / "log-host").write_bytes(b"192.0.2.57:4405")
 
 
 def lang(out: Path) -> None:
@@ -305,7 +305,7 @@ def update(out: Path) -> None:
         b"MinVersion=v2.8.0\nMinBuildTime=1790000000\n")
     (out / "head").write_bytes(
         b"HTTP/1.1 200 OK\r\nContent-Length: 4500000\r\nContent-Type: application/octet-stream\r\n\r\n")
-    (out / "server").write_bytes(b"192.168.1.10:8080/indigo")
+    (out / "server").write_bytes(b"192.0.2.10:8080/indigo")
     (out / "server-name").write_bytes(b"https://example.com/indigo")
 
 
