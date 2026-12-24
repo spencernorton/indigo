@@ -330,17 +330,17 @@ static void baseIs(const char *text, bool ok, ui_update_base_err_t why,
 
 static void testParseBase(void)
 {
-	baseIs("192.168.1.10", true, UI_UPDATE_BASE_OK, "192.168.1.10", 80u, "/");
-	baseIs("192.168.1.10:8080", true, UI_UPDATE_BASE_OK, "192.168.1.10", 8080u, "/");
-	baseIs("192.168.1.10:8080/indigo", true, UI_UPDATE_BASE_OK, "192.168.1.10", 8080u, "/indigo/");
-	baseIs("192.168.1.10/indigo/", true, UI_UPDATE_BASE_OK, "192.168.1.10", 80u, "/indigo/");
-	baseIs("http://192.168.1.10", true, UI_UPDATE_BASE_OK, "192.168.1.10", 80u, "/");
+	baseIs("192.0.2.10", true, UI_UPDATE_BASE_OK, "192.0.2.10", 80u, "/");
+	baseIs("192.0.2.10:8080", true, UI_UPDATE_BASE_OK, "192.0.2.10", 8080u, "/");
+	baseIs("192.0.2.10:8080/indigo", true, UI_UPDATE_BASE_OK, "192.0.2.10", 8080u, "/indigo/");
+	baseIs("192.0.2.10/indigo/", true, UI_UPDATE_BASE_OK, "192.0.2.10", 80u, "/indigo/");
+	baseIs("http://192.0.2.10", true, UI_UPDATE_BASE_OK, "192.0.2.10", 80u, "/");
 	baseIs("http://10.0.0.2:80/a/b-1.2_x~y", true, UI_UPDATE_BASE_OK, "10.0.0.2", 80u, "/a/b-1.2_x~y/");
 	/* Leading zeros are read as written, so the address shown is the
 	 * address used (inet_aton alone would read octal). */
 	baseIs("010.0.0.1", true, UI_UPDATE_BASE_OK, "10.0.0.1", 80u, "/");
 
-	baseIs("https://192.168.1.10", false, UI_UPDATE_BASE_HTTPS, "", 0u, "");
+	baseIs("https://192.0.2.10", false, UI_UPDATE_BASE_HTTPS, "", 0u, "");
 	baseIs("example.com", false, UI_UPDATE_BASE_NAME, "", 0u, "");
 	baseIs("indigo.local/indigo", false, UI_UPDATE_BASE_NAME, "", 0u, "");
 	baseIs("", false, UI_UPDATE_BASE_BAD, "", 0u, "");
