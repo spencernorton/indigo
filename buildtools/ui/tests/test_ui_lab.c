@@ -125,8 +125,8 @@ static void hostsAreDottedQuads(void)
 		"1..3.4", "1.2.3.4:123456",
 	};
 
-	CHECK(UILab_ParseHost("192.168.1.57", address, &port));
-	CHECK(address[0] == 192 && address[1] == 168 && address[2] == 1 && address[3] == 57);
+	CHECK(UILab_ParseHost("192.0.2.57", address, &port));
+	CHECK(address[0] == 192 && address[1] == 0 && address[2] == 2 && address[3] == 57);
 	CHECK(port == UI_LAB_LOG_PORT);
 	CHECK(UILab_ParseHost("10.0.0.255:5140", address, &port));
 	CHECK(address[0] == 10 && address[3] == 255 && port == 5140);
